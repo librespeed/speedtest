@@ -103,6 +103,13 @@ minutes, and failed providers enter a 15-minute cooldown. The runtime does not
 forward provider secrets or complete provider response objects; only normalized
 ISP/location fields are returned.
 
+When `IP_PROVIDER_REGISTRY_FILE` is explicitly configured, that path must be
+readable JSON containing a `providers` array. A missing, unreadable, malformed,
+or structurally invalid explicit registry disables all external providers; it
+does not silently fall back to bundled or built-in provider lists. Without an
+explicit setting, the runtime may use the deployment root registry, the
+bundled backend registry, or the built-in fallback in that order.
+
 Set `TRUSTED_PROXIES` (or its accepted alias, `TRUSTED_PROXY_IPS`) to a
 comma-separated list of trusted proxy IP/CIDR networks. `X-Forwarded-For` is
 parsed from right to left. When neither setting is set, immediate private,

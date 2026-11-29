@@ -864,7 +864,11 @@ function getIpInfoApiKey()
 
 function readIpProviderJson($path)
 {
-    if (!is_string($path) || $path === '' || !file_exists($path) || !is_readable($path)) {
+    if (!is_string($path) || $path === '' || !is_file($path) || !is_readable($path)) {
+        return null;
+    }
+    $stat = @stat($path);
+    if (!is_array($stat) || (($stat['mode'] & 0444) === 0)) {
         return null;
     }
     $json = @file_get_contents($path);
@@ -883,6 +887,14 @@ function getIpProviderCacheOwnerId()
     return null;
 }
 
+function isIpProviderCacheOwner($stat, $owner)
+{
+    return is_array($stat) &&
+        isset($stat['uid']) &&
+        (is_int($owner) || (is_string($owner) && ctype_digit($owner))) &&
+        (int) $stat['uid'] === (int) $owner;
+}
+
 function isSecureIpProviderCachePath($path, $directory, $mode)
 {
     $stat = @lstat($path);
@@ -896,7 +908,7 @@ function isSecureIpProviderCachePath($path, $directory, $mode)
         return false;
     }
     $owner = getIpProviderCacheOwnerId();
-    return $owner === null || !isset($stat['uid']) || (int) $stat['uid'] === (int) $owner;
+    return isIpProviderCacheOwner($stat, $owner);
 }
 
 function ensureIpProviderCacheDirectory()
@@ -1245,12 +1257,19 @@ function getBuiltInIpProviderRegistry()
 
 function loadIpProviderRegistry()
 {
-    $registry = null;
     $configured = getIpInfoEnvironmentValue('IP_PROVIDER_REGISTRY_FILE');
-    $candidates = [];
     if (is_string($configured) && $configured !== '') {
-        $candidates[] = resolveIpInfoDbPath($configured);
+        $registry = readIpProviderJson(resolveIpInfoDbPath($configured));
+        if (!is_array($registry) || !isset($registry['providers']) ||
+            !is_array($registry['providers'])) {
+            $registry = getBuiltInIpProviderRegistry();
+            $registry['providers'] = [];
+        }
+        return $registry;
     }
+
+    $registry = null;
+    $candidates = [];
     $candidates[] = IP_PROVIDER_REGISTRY_FILE;
     $candidates[] = __DIR__ . '/ip-providers.json';
     $candidates[] = '/speedtest/ip-providers.json';

@@ -15,27 +15,107 @@ function redactTelemetryText($text)
     return is_string($text) ? $text : '';
 }
 
+function findTelemetryLogJsonEnd($log, $start)
+{
+    $length = strlen($log);
+    $depth = 0;
+    $inString = false;
+    $escaped = false;
+    for ($position = $start; $position < $length; $position++) {
+        $character = $log[$position];
+        if ($inString) {
+            if ($escaped) {
+                $escaped = false;
+            } elseif ($character === '\\') {
+                $escaped = true;
+            } elseif ($character === '"') {
+                $inString = false;
+            }
+            continue;
+        }
+        if ($character === '"') {
+            $inString = true;
+        } elseif ($character === '{') {
+            $depth++;
+        } elseif ($character === '}' && $depth > 0) {
+            $depth--;
+            if ($depth === 0) {
+                return $position;
+            }
+        }
+    }
+    return null;
+}
+
+function getTelemetryLogEntrySuffix($log, $offset)
+{
+    if (preg_match('/\A(,\s*took\s*[0-9]+ms[^\r\n]*)/', substr($log, $offset), $matches) === 1) {
+        return $matches[1];
+    }
+    return null;
+}
+
 function redactTelemetryLog($log)
 {
     if (!is_string($log)) {
         return $log;
     }
 
-    $redacted = preg_replace_callback(
-        '/^([^\r\n]*:\s*IP:\s*)(\{.*\})(,\s*took\s*[0-9]+ms)(\r?)$/m',
-        function ($matches) {
-            $decoded = json_decode($matches[2], true);
-            if (!is_array($decoded)) {
-                return $matches[0];
+    $safePayload = '{"processedString":"0.0.0.0","rawIspInfo":""}';
+    $redacted = '';
+    $cursor = 0;
+    $length = strlen($log);
+    while (
+        preg_match(
+            '/^[^\r\n]*:\s*IP:\s*(?=\{)/m',
+            $log,
+            $match,
+            PREG_OFFSET_CAPTURE,
+            $cursor
+        ) === 1
+    ) {
+        $entryStart = $match[0][1];
+        $jsonStart = $entryStart + strlen($match[0][0]);
+        $redacted .= substr($log, $cursor, $jsonStart - $cursor);
+
+        $jsonEnd = findTelemetryLogJsonEnd($log, $jsonStart);
+        if ($jsonEnd === null) {
+            $remaining = substr($log, $jsonStart);
+            if (preg_match(
+                '/,\s*took\s*[0-9]+ms[^\r\n]*/',
+                $remaining,
+                $suffixMatch,
+                PREG_OFFSET_CAPTURE
+            ) === 1) {
+                $suffixStart = $suffixMatch[0][1];
+                $redacted .= $safePayload . $suffixMatch[0][0];
+                $cursor = $jsonStart + $suffixStart + strlen($suffixMatch[0][0]);
+                continue;
             }
-            $redactedJson = redactTelemetryIspInfo($matches[2]);
-            return $matches[1] . $redactedJson . $matches[3] . $matches[4];
-        },
-        $log
-    );
-    if (!is_string($redacted)) {
-        $redacted = $log;
+            $redacted .= $safePayload;
+            $cursor = $length;
+            break;
+        }
+
+        $suffix = getTelemetryLogEntrySuffix($log, $jsonEnd + 1);
+        if ($suffix === null) {
+            $redacted .= substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
+            $cursor = $jsonEnd + 1;
+            continue;
+        }
+
+        $payload = substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
+        $decoded = json_decode($payload, true);
+        $redactedPayload = is_array($decoded)
+            ? redactTelemetryIspInfo($payload)
+            : $safePayload;
+        if (!is_string($redactedPayload)) {
+            $redactedPayload = $safePayload;
+        }
+        $redacted .= $redactedPayload . $suffix;
+        $cursor = $jsonEnd + 1 + strlen($suffix);
     }
+    $redacted .= substr($log, $cursor);
     return redactTelemetryText($redacted);
 }
 

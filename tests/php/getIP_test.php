@@ -698,17 +698,87 @@ testGetIpInfo(
 putenv('IP_PROVIDER_REGISTRY_FILE=/definitely/missing/librespeed-ip-providers.json');
 $installedRegistry = loadIpProviderRegistry();
 testGetIpInfo(
-    'backend install provider registry is distributable',
+    'explicit missing provider registry fails closed',
     is_array($installedRegistry)
+    && isset($installedRegistry['providers'])
+    && count($installedRegistry['providers']) === 0
+);
+putenv('IP_PROVIDER_REGISTRY_FILE=');
+$automaticRegistry = loadIpProviderRegistry();
+testGetIpInfo(
+    'unset provider registry keeps backend install fallback',
+    is_array($automaticRegistry)
     && is_readable(dirname(__DIR__, 2) . '/backend/ip-providers.json')
     && count(array_filter(
-        $installedRegistry['providers'],
+        $automaticRegistry['providers'],
         function ($provider) {
             return ($provider['enabled'] ?? false) === true;
         }
     )) >= 1
 );
+
+$invalidRegistryPaths = [];
+$malformedRegistryPath = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-malformed-registry-'
+);
+file_put_contents($malformedRegistryPath, '{"providers":');
+$invalidRegistryPaths['malformed'] = $malformedRegistryPath;
+$missingProvidersRegistryPath = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-incomplete-registry-'
+);
+file_put_contents($missingProvidersRegistryPath, json_encode(['enabled' => true]));
+$invalidRegistryPaths['missing providers'] = $missingProvidersRegistryPath;
+$unreadableRegistryPath = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-unreadable-registry-'
+);
+file_put_contents($unreadableRegistryPath, json_encode([
+    'providers' => [[
+        'id' => 'must-not-run',
+        'url_template' => 'https://unreadable.invalid/{ip}',
+        'normalizer' => 'ipinfo',
+        'enabled' => true,
+    ]],
+]));
+chmod($unreadableRegistryPath, 0000);
+$invalidRegistryPaths['unreadable'] = $unreadableRegistryPath;
+$invalidRegistryPaths['missing'] =
+    '/definitely/missing/librespeed-ip-providers.json';
+$explicitRegistryHttpCalls = 0;
+$GLOBALS['getIP_provider_http_get'] = function () use (&$explicitRegistryHttpCalls) {
+    $explicitRegistryHttpCalls++;
+    return null;
+};
+$GLOBALS['getIP_offline_lookup'] = function () {
+    return null;
+};
+$explicitRegistryOffset = 0;
+foreach ($invalidRegistryPaths as $label => $registryPath) {
+    putenv('IP_PROVIDER_REGISTRY_FILE=' . $registryPath);
+    @unlink(IP_PROVIDER_CACHE_FILE);
+    $explicitRegistry = loadIpProviderRegistry();
+    getIspInfoProviderFallback(
+        '128.94.3.' . (10 + $explicitRegistryOffset)
+    );
+    testGetIpInfo(
+        'explicit ' . $label . ' registry disables external providers',
+        count($explicitRegistry['providers'] ?? []) === 0
+    );
+    $explicitRegistryOffset++;
+}
+testGetIpInfo(
+    'explicit invalid registry paths never make provider HTTP calls',
+    $explicitRegistryHttpCalls === 0
+);
+unset($GLOBALS['getIP_provider_http_get'], $GLOBALS['getIP_offline_lookup']);
+chmod($unreadableRegistryPath, 0600);
+@unlink($malformedRegistryPath);
+@unlink($missingProvidersRegistryPath);
+@unlink($unreadableRegistryPath);
 putenv('IP_PROVIDER_REGISTRY_FILE=');
+@unlink(IP_PROVIDER_CACHE_FILE);
 
 $rootRegistryFile = IP_PROVIDER_REGISTRY_FILE;
 $originalRootRegistry = file_get_contents($rootRegistryFile);
@@ -1065,6 +1135,21 @@ testGetIpInfo(
     && (fileperms(IP_PROVIDER_CACHE_FILE) & 0777) === 0600
     && is_file(IP_PROVIDER_CACHE_LOCK_FILE)
     && (fileperms(IP_PROVIDER_CACHE_LOCK_FILE) & 0777) === 0600
+);
+$cacheDirectoryStat = @lstat(IP_PROVIDER_CACHE_DIR);
+$cacheFileStat = @lstat(IP_PROVIDER_CACHE_FILE);
+$cacheOwnerId = getIpProviderCacheOwnerId();
+testGetIpInfo(
+    'provider cache ownership validation fails closed',
+    is_array($cacheDirectoryStat)
+    && is_array($cacheFileStat)
+    && $cacheOwnerId !== null
+    && isIpProviderCacheOwner($cacheDirectoryStat, $cacheOwnerId)
+    && isIpProviderCacheOwner($cacheFileStat, $cacheOwnerId)
+    && !isIpProviderCacheOwner($cacheDirectoryStat, null)
+    && !isIpProviderCacheOwner([], $cacheOwnerId)
+    && isSecureIpProviderCachePath(IP_PROVIDER_CACHE_DIR, true, 0700)
+    && isSecureIpProviderCachePath(IP_PROVIDER_CACHE_FILE, false, 0600)
 );
 $cacheTargetFile = tempnam(sys_get_temp_dir(), 'librespeed-cache-target-');
 file_put_contents($cacheTargetFile, 'unchanged');
@@ -1465,6 +1550,88 @@ testGetIpInfo(
     && strpos($redactedFullTelemetryLog, 'countryName') === false
     && strpos($redactedFullTelemetryLog, '46204') === false
     && strpos($redactedFullTelemetryLog, 'America/Indiana/Indianapolis') === false
+);
+
+$multilineTelemetryIpPayload = json_encode([
+    'processedString' => '203.0.113.20 - Multiline Networks, US',
+    'rawIspInfo' => [
+        'ip' => '203.0.113.20',
+        'hostname' => 'multiline.example.test',
+        'city' => 'Leeds',
+        'region' => 'England',
+        'country' => 'GB',
+        'country_name' => 'United Kingdom',
+        'country_code' => 'GB',
+        'loc' => '53.8008,-1.5491',
+        'postal' => 'LS1 1UR',
+        'timezone' => 'Europe/London',
+        'org' => 'Multiline Networks',
+    ],
+    'location' => [
+        'city' => 'Leeds',
+        'region' => 'England',
+        'country' => 'United Kingdom',
+        'countryName' => 'United Kingdom',
+        'countryCode' => 'GB',
+        'latitude' => 53.8008,
+        'longitude' => -1.5491,
+        'postal' => 'LS1 1UR',
+        'timezone' => 'Europe/London',
+        'approximate' => true,
+    ],
+], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+$multilineTelemetryLog =
+    '1731234567900: IP: ' . $multilineTelemetryIpPayload . ', took 71ms' . "\n" .
+    'after multiline entry: diagnostic retained';
+$redactedMultilineTelemetryLog = redactTelemetryLog($multilineTelemetryLog);
+$redactedMultilineJson = null;
+if (preg_match(
+    '/^[0-9]+: IP: (\{.*\}), took 71ms$/m',
+    $redactedMultilineTelemetryLog,
+    $redactedMultilineMatch
+) === 1) {
+    $redactedMultilineJson = json_decode($redactedMultilineMatch[1], true);
+}
+testGetIpInfo(
+    'multiline telemetry IP JSON is structurally redacted',
+    is_array($redactedMultilineJson)
+    && $redactedMultilineJson['processedString'] ===
+        '0.0.0.0 - Multiline Networks'
+    && !isset($redactedMultilineJson['location'])
+    && isset($redactedMultilineJson['rawIspInfo']['org'])
+    && strpos($redactedMultilineTelemetryLog, '1731234567900: IP: ') !== false
+    && strpos($redactedMultilineTelemetryLog, ', took 71ms') !== false
+    && strpos($redactedMultilineTelemetryLog, 'after multiline entry: diagnostic retained') !== false
+    && strpos($redactedMultilineTelemetryLog, '203.0.113.20') === false
+    && strpos($redactedMultilineTelemetryLog, 'multiline.example.test') === false
+    && strpos($redactedMultilineTelemetryLog, 'Leeds') === false
+    && strpos($redactedMultilineTelemetryLog, 'countryName') === false
+    && strpos($redactedMultilineTelemetryLog, '53.8008') === false
+    && strpos($redactedMultilineTelemetryLog, 'LS1 1UR') === false
+    && strpos($redactedMultilineTelemetryLog, 'Europe/London') === false
+);
+
+$malformedTelemetryLog =
+    '1731234567901: IP: ' .
+    '{"processedString":"203.0.113.21 - Secret Networks","location":' .
+    '{"city":"Secret City","countryName":"Secret Country"},"rawIspInfo":' .
+    '{"ip":"203.0.113.21","hostname":"secret.example.test","org":"Secret Networks"}' .
+    ', took 88ms' . "\n" .
+    'malformed entry follow-up: diagnostic retained';
+$redactedMalformedTelemetryLog = redactTelemetryLog($malformedTelemetryLog);
+testGetIpInfo(
+    'malformed telemetry IP JSON fails closed without losing diagnostics',
+    strpos($redactedMalformedTelemetryLog, '1731234567901: IP: ') !== false
+    && strpos(
+        $redactedMalformedTelemetryLog,
+        '{"processedString":"0.0.0.0","rawIspInfo":""}'
+    ) !== false
+    && strpos($redactedMalformedTelemetryLog, ', took 88ms') !== false
+    && strpos($redactedMalformedTelemetryLog, 'malformed entry follow-up: diagnostic retained') !== false
+    && strpos($redactedMalformedTelemetryLog, '203.0.113.21') === false
+    && strpos($redactedMalformedTelemetryLog, 'secret.example.test') === false
+    && strpos($redactedMalformedTelemetryLog, 'Secret City') === false
+    && strpos($redactedMalformedTelemetryLog, 'Secret Country') === false
 );
 
 if ($originalKeyFile !== null) {
