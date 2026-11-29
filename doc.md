@@ -101,7 +101,13 @@ without round robin, with a 1.5-second timeout and at most eight attempts.
 Successful IP metadata is cached for six hours, negative lookups for five
 minutes, and failed providers enter a 15-minute cooldown. The runtime does not
 forward provider secrets or complete provider response objects; only normalized
-ISP/location fields are returned.
+ISP/location fields are returned. Positive, negative, and cooldown cache
+entries are tied to the effective provider registry, offline database
+configuration/file state, and relevant API-key hash, so policy changes
+invalidate earlier entries without storing secrets. Distance lookup requests
+use the registry timeout and only contact IPinfo when that registry has an
+enabled `ipinfo` provider; a cached server coordinate may still be reused,
+otherwise distance is omitted.
 
 When `IP_PROVIDER_REGISTRY_FILE` is explicitly configured, that path must be
 readable JSON containing a `providers` array. A missing, unreadable, malformed,
