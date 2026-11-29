@@ -97,13 +97,6 @@ function redactTelemetryLog($log)
             break;
         }
 
-        $suffix = getTelemetryLogEntrySuffix($log, $jsonEnd + 1);
-        if ($suffix === null) {
-            $redacted .= substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
-            $cursor = $jsonEnd + 1;
-            continue;
-        }
-
         $payload = substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
         $decoded = json_decode($payload, true);
         $redactedPayload = is_array($decoded)
@@ -112,6 +105,13 @@ function redactTelemetryLog($log)
         if (!is_string($redactedPayload)) {
             $redactedPayload = $safePayload;
         }
+        $suffix = getTelemetryLogEntrySuffix($log, $jsonEnd + 1);
+        if ($suffix === null) {
+            $redacted .= $redactedPayload;
+            $cursor = $jsonEnd + 1;
+            continue;
+        }
+
         $redacted .= $redactedPayload . $suffix;
         $cursor = $jsonEnd + 1 + strlen($suffix);
     }
