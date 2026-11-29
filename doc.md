@@ -104,8 +104,12 @@ forward provider secrets or complete provider response objects; only normalized
 ISP/location fields are returned.
 
 Set `TRUSTED_PROXIES` to a comma-separated list of trusted proxy IP/CIDR
-networks. When unset or unmatched, forwarding headers are ignored and
-`REMOTE_ADDR` is used as the client IP.
+networks. `X-Forwarded-For` is parsed from right to left. When
+`TRUSTED_PROXIES` is unset, private or loopback immediate peers retain legacy
+X-Forwarded-For support; public or otherwise untrusted direct peers use
+`REMOTE_ADDR`. `Client-IP`, `X-Real-IP`, and `CF-Connecting-IPv6` require an
+explicit matching `TRUSTED_PROXIES` entry. Proxies must overwrite or remove
+client-supplied copies of these forwarding headers.
 
 #### Telemetry and results sharing
 
