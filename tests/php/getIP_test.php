@@ -1552,6 +1552,39 @@ testGetIpInfo(
     && strpos($redactedFullTelemetryLog, 'America/Indiana/Indianapolis') === false
 );
 
+$telemetryLogWithoutTiming =
+    '1731234567895: IP: ' . $fullTelemetryIpPayload .
+    ' trailing diagnostic retained';
+$redactedTelemetryLogWithoutTiming =
+    redactTelemetryLog($telemetryLogWithoutTiming);
+$untimedRedactedJson = null;
+if (preg_match(
+    '/^[0-9]+: IP: (\{.*\}) trailing diagnostic retained$/m',
+    $redactedTelemetryLogWithoutTiming,
+    $untimedRedactedMatch
+) === 1) {
+    $untimedRedactedJson = json_decode($untimedRedactedMatch[1], true);
+}
+testGetIpInfo(
+    'telemetry IP JSON without timing suffix is still redacted',
+    is_array($untimedRedactedJson)
+    && $untimedRedactedJson['processedString'] ===
+        '0.0.0.0 - Example Networks'
+    && !isset($untimedRedactedJson['location'])
+    && !isset($untimedRedactedJson['rawIspInfo']['ip'])
+    && !isset($untimedRedactedJson['rawIspInfo']['hostname'])
+    && !isset($untimedRedactedJson['rawIspInfo']['city'])
+    && !isset($untimedRedactedJson['rawIspInfo']['region'])
+    && !isset($untimedRedactedJson['rawIspInfo']['country'])
+    && !isset($untimedRedactedJson['rawIspInfo']['loc'])
+    && strpos($redactedTelemetryLogWithoutTiming, 'trailing diagnostic retained') !== false
+    && strpos($redactedTelemetryLogWithoutTiming, '128.94.2.134') === false
+    && strpos($redactedTelemetryLogWithoutTiming, 'edge.example.test') === false
+    && strpos($redactedTelemetryLogWithoutTiming, 'Indianapolis') === false
+    && strpos($redactedTelemetryLogWithoutTiming, 'countryName') === false
+    && strpos($redactedTelemetryLogWithoutTiming, '39.7684') === false
+);
+
 $multilineTelemetryIpPayload = json_encode([
     'processedString' => '203.0.113.20 - Multiline Networks, US',
     'rawIspInfo' => [
