@@ -41,7 +41,7 @@ COPY frontend/ /speedtest/frontend
 COPY results/*.php /speedtest/results/
 COPY results/*.ttf /speedtest/results/
 
-COPY *.js /speedtest/
+COPY design-switch.js speedtest.js speedtest_worker.js stability_worker.js /speedtest/
 COPY index.html /speedtest/
 COPY index-classic.html /speedtest/
 COPY index-modern.html /speedtest/

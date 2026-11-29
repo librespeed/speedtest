@@ -25,6 +25,7 @@ coverage
 .gitignore
 package.json
 package-lock.json
+playwright.config.js
 *.md
 LICENSE
 examples
