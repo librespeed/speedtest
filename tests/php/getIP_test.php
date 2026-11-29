@@ -296,6 +296,30 @@ testGetIpInfo(
     && $earlierPreservedLocation['latitude'] === 51.5074
 );
 
+$providerWithoutLocalMmdb = mergeProviderResponseWithLocal(null, [
+    'processedString' => '128.94.2.134 - Example Networks, US',
+    'rawIspInfo' => [
+        'ip' => '128.94.2.134',
+        'org' => 'Example Networks',
+        'as_name' => 'Example Networks',
+        'country' => 'US',
+        'country_code' => 'US',
+        'source' => 'provider',
+    ],
+    'location' => [
+        'country' => 'United Kingdom',
+        'countryCode' => 'GB',
+        'approximate' => true,
+        'source' => 'provider',
+    ],
+]);
+testGetIpInfo(
+    'provider formatting is rebuilt when MMDB data is unavailable',
+    is_array($providerWithoutLocalMmdb)
+    && $providerWithoutLocalMmdb['processedString'] ===
+        '128.94.2.134 - Example Networks, GB'
+);
+
 $sameCodeProviderLocation = mergeEarlierProviderLocation(
     [
         'city' => 'Washington',
@@ -532,6 +556,174 @@ testGetIpInfo(
     )) >= 1
 );
 putenv('IP_PROVIDER_REGISTRY_FILE=');
+
+$rootRegistryFile = IP_PROVIDER_REGISTRY_FILE;
+$originalRootRegistry = file_get_contents($rootRegistryFile);
+$rootRegistryWritten = file_put_contents(
+    $rootRegistryFile,
+    json_encode([
+        'provider_timeout_seconds' => 3.25,
+        'max_attempts' => 1,
+        'providers' => [
+            [
+                'id' => 'root-first',
+                'url_template' => 'https://root-first.invalid/{ip}',
+                'normalizer' => 'ipinfo',
+                'enabled' => false,
+            ],
+            [
+                'id' => 'root-second',
+                'url_template' => 'https://root-second.invalid/{ip}',
+                'normalizer' => 'ipwhois',
+                'enabled' => true,
+            ],
+        ],
+    ])
+) !== false;
+$rootPreferredRegistry = loadIpProviderRegistry();
+file_put_contents($rootRegistryFile, $originalRootRegistry);
+testGetIpInfo(
+    'deployment root provider registry precedes bundled backend copy',
+    $rootRegistryWritten
+    && is_array($rootPreferredRegistry)
+    && $rootPreferredRegistry['provider_timeout_seconds'] === 3.25
+    && $rootPreferredRegistry['max_attempts'] === 1
+    && $rootPreferredRegistry['providers'][0]['id'] === 'root-first'
+    && $rootPreferredRegistry['providers'][0]['enabled'] === false
+);
+
+$providerRegistryTestFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-provider-registry-test-'
+);
+file_put_contents($providerRegistryTestFile, json_encode([
+    'provider_timeout_seconds' => 0.2,
+    'max_attempts' => 2,
+    'positive_cache_ttl_seconds' => 60,
+    'negative_cache_ttl_seconds' => 60,
+    'cooldown_seconds' => 60,
+    'providers' => [
+        [
+            'id' => 'missing-record-test',
+            'url_template' => 'https://provider-test.invalid/{ip}',
+            'normalizer' => 'ipwhois',
+            'enabled' => true,
+        ],
+    ],
+]));
+putenv('IP_PROVIDER_REGISTRY_FILE=' . $providerRegistryTestFile);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$providerMissRequests = [];
+$GLOBALS['getIP_provider_http_get'] = function ($url) use (&$providerMissRequests) {
+    $providerMissRequests[] = $url;
+    if (strpos($url, '128.94.2.134') !== false) {
+        return '{}';
+    }
+    return json_encode([
+        'success' => true,
+        'country' => 'United States',
+        'country_code' => 'US',
+        'connection' => ['org' => 'Example Networks'],
+    ]);
+};
+getIspInfoProviderFallback('128.94.2.134');
+getIspInfoProviderFallback('128.94.2.135');
+testGetIpInfo(
+    'provider record miss is scoped to one IP',
+    count($providerMissRequests) === 2
+    && !isProviderCoolingDown('missing-record-test')
+);
+
+@unlink(IP_PROVIDER_CACHE_FILE);
+$GLOBALS['getIP_provider_http_get'] = function () {
+    return null;
+};
+getIspInfoProviderFallback('128.94.2.136');
+testGetIpInfo(
+    'provider transport failure sets provider-wide cooldown',
+    isProviderCoolingDown('missing-record-test')
+);
+
+@unlink(IP_PROVIDER_CACHE_FILE);
+$GLOBALS['getIP_provider_http_get'] = function () {
+    return json_encode(['status' => 429, 'message' => 'Too Many Requests']);
+};
+getIspInfoProviderFallback('128.94.2.137');
+testGetIpInfo(
+    'provider rate-limit failure sets provider-wide cooldown',
+    isProviderCoolingDown('missing-record-test')
+);
+unset($GLOBALS['getIP_provider_http_get']);
+
+file_put_contents($providerRegistryTestFile, json_encode([
+    'provider_timeout_seconds' => 0.2,
+    'max_attempts' => 3,
+    'positive_cache_ttl_seconds' => 60,
+    'negative_cache_ttl_seconds' => 60,
+    'cooldown_seconds' => 60,
+    'providers' => [
+        [
+            'id' => 'location-country',
+            'url_template' => 'https://provider-country.test/{ip}',
+            'normalizer' => 'ipinfo',
+            'enabled' => true,
+        ],
+        [
+            'id' => 'location-detail',
+            'url_template' => 'https://provider-detail.test/{ip}',
+            'normalizer' => 'freeipapi',
+            'enabled' => true,
+        ],
+        [
+            'id' => 'location-isp',
+            'url_template' => 'https://provider-isp.test/{ip}',
+            'normalizer' => 'ipwhois',
+            'enabled' => true,
+        ],
+    ],
+]));
+@unlink(IP_PROVIDER_CACHE_FILE);
+$GLOBALS['getIP_provider_http_get'] = function ($url) {
+    if (strpos($url, 'provider-country.test') !== false) {
+        return json_encode([
+            'country' => 'United States',
+        ]);
+    }
+    if (strpos($url, 'provider-detail.test') !== false) {
+        return json_encode([
+            'asn' => 64512,
+            'cityName' => 'Redmond',
+            'regionName' => 'Washington',
+            'countryName' => 'United States',
+            'countryCode' => 'US',
+            'latitude' => 47.674,
+            'longitude' => -122.1215,
+        ]);
+    }
+    return json_encode([
+        'success' => true,
+        'country' => 'United States',
+        'country_code' => 'US',
+        'connection' => ['org' => 'Example Networks'],
+    ]);
+};
+$mergedProviderLocationResponse = json_decode(
+    getIspInfoProviderFallback('128.94.2.138'),
+    true
+);
+testGetIpInfo(
+    'later compatible location-only provider completes retained location',
+    is_array($mergedProviderLocationResponse)
+    && $mergedProviderLocationResponse['location']['city'] === 'Redmond'
+    && $mergedProviderLocationResponse['location']['region'] === 'Washington'
+    && $mergedProviderLocationResponse['location']['countryCode'] === 'US'
+    && abs($mergedProviderLocationResponse['location']['latitude'] - 47.674) < 0.0001
+    && abs($mergedProviderLocationResponse['location']['longitude'] + 122.122) < 0.0001
+);
+unset($GLOBALS['getIP_provider_http_get']);
+putenv('IP_PROVIDER_REGISTRY_FILE=');
+@unlink($providerRegistryTestFile);
+@unlink(IP_PROVIDER_CACHE_FILE);
 
 $serverLocationBackup = file_exists(SERVER_LOCATION_CACHE_FILE)
     ? file_get_contents(SERVER_LOCATION_CACHE_FILE)

@@ -1147,8 +1147,8 @@ function loadIpProviderRegistry()
     if (is_string($configured) && $configured !== '') {
         $candidates[] = resolveIpInfoDbPath($configured);
     }
+    $candidates[] = IP_PROVIDER_REGISTRY_FILE;
     $candidates[] = __DIR__ . '/ip-providers.json';
-    $candidates[] = __DIR__ . '/../ip-providers.json';
     $candidates[] = '/speedtest/ip-providers.json';
     $candidates = array_unique(array_filter($candidates));
     foreach ($candidates as $candidate) {
@@ -1193,6 +1193,43 @@ function providerString($value)
         return $value === '' ? null : $value;
     }
     return null;
+}
+
+function isProviderServiceFailure($data)
+{
+    if (!is_array($data)) {
+        return false;
+    }
+    foreach (['status', 'statusCode', 'status_code', 'http_status', 'code'] as $key) {
+        if (isset($data[$key]) && is_numeric($data[$key])) {
+            $status = (int) $data[$key];
+            if ($status === 408 || $status === 429 || $status >= 500) {
+                return true;
+            }
+        }
+    }
+
+    $messages = [];
+    foreach (['error', 'message', 'reason', 'detail', 'details', 'title'] as $key) {
+        if (!isset($data[$key])) {
+            continue;
+        }
+        if (is_string($data[$key])) {
+            $messages[] = $data[$key];
+        } elseif (is_array($data[$key])) {
+            $encoded = json_encode($data[$key]);
+            if (is_string($encoded)) {
+                $messages[] = $encoded;
+            }
+        }
+    }
+    return preg_match(
+        '/rate[\s_-]*limit|too many requests|quota(?: has been)? exceeded|server error|' .
+        'internal(?: server)? error|service unavailable|temporar(?:y|ily) unavailable|' .
+        'bad gateway|gateway timeout|(?:request|connection|upstream) timed? out|' .
+        '(?:server|service) overloaded/i',
+        implode(' ', $messages)
+    ) === 1;
 }
 
 function providerNestedValue($data, $path)
@@ -1572,6 +1609,53 @@ function mergeEarlierProviderLocation($providerLocation, $earlierLocation)
     return $merged;
 }
 
+function mergeLocationOnlyProviderResponse($retainedResponse, $providerResponse)
+{
+    if (!is_array($retainedResponse)) {
+        return $providerResponse;
+    }
+    if (!is_array($providerResponse)) {
+        return $retainedResponse;
+    }
+
+    $retainedLocation = is_array($retainedResponse['location'] ?? null)
+        ? $retainedResponse['location']
+        : null;
+    $providerLocation = is_array($providerResponse['location'] ?? null)
+        ? $providerResponse['location']
+        : null;
+    if (!is_array($retainedLocation)) {
+        return $providerResponse;
+    }
+    if (!is_array($providerLocation)) {
+        return $retainedResponse;
+    }
+
+    $mergedLocation = mergeEarlierProviderLocation(
+        $providerLocation,
+        $retainedLocation
+    );
+    $mergedSource = $mergedLocation['source'] ?? null;
+    $providerSource = $providerLocation['source'] ?? null;
+    $response = $retainedResponse;
+    if (is_string($mergedSource) && is_string($providerSource) &&
+        $mergedSource === $providerSource) {
+        $response = $providerResponse;
+    }
+    $response['location'] = $mergedLocation;
+
+    $coordinates = normalizeIpInfoCoordinates($mergedLocation);
+    if (is_array($coordinates)) {
+        if (!isset($response['rawIspInfo']) ||
+            !is_array($response['rawIspInfo'])) {
+            $response['rawIspInfo'] = [];
+        }
+        $response['rawIspInfo']['loc'] =
+            $coordinates[0] . ',' . $coordinates[1];
+    }
+    return $response;
+}
+
 function mergeProviderResponseWithLocal($localJson, $providerResponse)
 {
     if (!is_array($providerResponse)) {
@@ -1579,7 +1663,7 @@ function mergeProviderResponseWithLocal($localJson, $providerResponse)
     }
     $local = is_string($localJson) ? json_decode($localJson, true) : null;
     if (!is_array($local)) {
-        return $providerResponse;
+        $local = [];
     }
 
     $localRaw = is_array($local['rawIspInfo'] ?? null)
@@ -1694,13 +1778,19 @@ function getIspInfoProviderFallback($ip)
             continue;
         }
         $data = json_decode($json, true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            setProviderCooldown($providerId);
+            continue;
+        }
         $normalized = normalizeProviderResult(
             $provider['normalizer'] ?? $providerId,
             $data,
             $ip
         );
         if (!is_array($normalized)) {
-            setProviderCooldown($providerId);
+            if (isProviderServiceFailure($data)) {
+                setProviderCooldown($providerId);
+            }
             continue;
         }
         $normalizedIsp = normalizeIspName(
@@ -1709,9 +1799,11 @@ function getIspInfoProviderFallback($ip)
                 : null
         );
         if ($normalizedIsp === null) {
-            if ($locationOnlyProviderResponse === null) {
-                $locationOnlyProviderResponse = $normalized;
-            }
+            $locationOnlyProviderResponse =
+                mergeLocationOnlyProviderResponse(
+                    $locationOnlyProviderResponse,
+                    $normalized
+                );
             continue;
         }
         if (is_array($locationOnlyProviderResponse['location'] ?? null) &&
