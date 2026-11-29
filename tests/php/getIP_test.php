@@ -15,18 +15,31 @@ function testGetIpInfo($name, $condition)
 
 $keyFile = dirname(__DIR__, 2) . '/backend/getIP_ipInfo_apikey.php';
 $originalKeyFile = file_exists($keyFile) ? file_get_contents($keyFile) : null;
+$originalKeyFileMode = file_exists($keyFile) ? (fileperms($keyFile) & 0777) : null;
+@unlink($keyFile);
 $providerCacheFile = IP_PROVIDER_CACHE_FILE;
 $originalProviderCache = file_exists($providerCacheFile)
     ? file_get_contents($providerCacheFile)
     : null;
+$ipinfoProvider = [
+    'id' => 'ipinfo',
+    'url_template' => 'https://ipinfo.io/{ip}/json',
+    'normalizer' => 'ipinfo',
+    'api_key_env' => 'IPINFO_APIKEY',
+    'enabled' => true,
+];
+putenv('IPINFO_APIKEY=');
 
 testGetIpInfo(
     'unauthenticated IPinfo URL omits token',
-    buildIpInfoApiUrl('128.94.2.134') === 'https://ipinfo.io/128.94.2.134/json'
+    providerUrlFor($ipinfoProvider, '128.94.2.134') ===
+        'https://ipinfo.io/128.94.2.134/json'
 );
+putenv('IPINFO_APIKEY=test-secret');
 testGetIpInfo(
     'authenticated IPinfo URL includes token',
-    buildIpInfoApiUrl('128.94.2.134', 'test-secret') === 'https://ipinfo.io/128.94.2.134/json?token=test-secret'
+    providerUrlFor($ipinfoProvider, '128.94.2.134') ===
+        'https://ipinfo.io/128.94.2.134/json?token=test-secret'
 );
 
 putenv('IPINFO_APIKEY=environment-secret');
@@ -63,6 +76,7 @@ testGetIpInfo(
     && $apiShapeLocation['region'] === 'Indiana'
     && $apiShapeLocation['country'] === 'US'
     && $apiShapeLocation['countryCode'] === 'US'
+    && !isset($apiShapeLocation['countryName'])
     && $apiShapeLocation['latitude'] === 39.768
     && $apiShapeLocation['longitude'] === -86.1580
 );
@@ -94,6 +108,7 @@ testGetIpInfo(
     && $maxMindLocation['region'] === 'Indiana'
     && $maxMindLocation['country'] === 'United States'
     && $maxMindLocation['countryCode'] === 'US'
+    && $maxMindLocation['countryName'] === 'United States'
 );
 
 $mergedLocation = mergeApproximateLocations(
@@ -139,6 +154,27 @@ testGetIpInfo(
     'country-only fallback does not replace primary API country',
     $mergedCountryLocation['country'] === 'US'
     && $mergedCountryLocation['countryCode'] === 'US'
+);
+
+$nameOnlyCountryConflict = mergeApproximateLocations(
+    [
+        'city' => 'London',
+        'country' => 'United Kingdom',
+        'approximate' => true,
+        'source' => 'provider-one',
+    ],
+    [
+        'city' => 'Washington',
+        'country' => 'United States',
+        'approximate' => true,
+        'source' => 'provider-two',
+    ]
+);
+testGetIpInfo(
+    'name-only country conflict preserves the primary location',
+    $nameOnlyCountryConflict['city'] === 'London'
+    && $nameOnlyCountryConflict['country'] === 'United Kingdom'
+    && !isset($nameOnlyCountryConflict['countryCode'])
 );
 
 $detailedApiLocation = mergeApproximateLocations(
@@ -296,6 +332,26 @@ testGetIpInfo(
     && $earlierPreservedLocation['latitude'] === 51.5074
 );
 
+$nameOnlyEarlierProviderLocation = mergeEarlierProviderLocation(
+    [
+        'country' => 'United States',
+        'approximate' => true,
+        'source' => 'later-provider',
+    ],
+    [
+        'city' => 'London',
+        'country' => 'United Kingdom',
+        'approximate' => true,
+        'source' => 'earlier-provider',
+    ]
+);
+testGetIpInfo(
+    'name-only country conflict preserves earlier provider place',
+    $nameOnlyEarlierProviderLocation['city'] === 'London'
+    && $nameOnlyEarlierProviderLocation['country'] === 'United Kingdom'
+    && !isset($nameOnlyEarlierProviderLocation['countryCode'])
+);
+
 $providerWithoutLocalMmdb = mergeProviderResponseWithLocal(null, [
     'processedString' => '128.94.2.134 - Example Networks, US',
     'rawIspInfo' => [
@@ -318,6 +374,48 @@ testGetIpInfo(
     is_array($providerWithoutLocalMmdb)
     && $providerWithoutLocalMmdb['processedString'] ===
         '128.94.2.134 - Example Networks, GB'
+);
+
+$localLondonResponse = [
+    'rawIspInfo' => [
+        'ip' => '128.94.2.134',
+        'city' => 'London',
+        'region' => 'England',
+        'country' => 'GB',
+        'country_name' => 'United Kingdom',
+        'org' => 'Local Networks',
+        'as_name' => 'Local Networks',
+        'source' => 'offline_mmdb',
+    ],
+    'location' => [
+        'city' => 'London',
+        'region' => 'England',
+        'country' => 'United Kingdom',
+        'countryName' => 'United Kingdom',
+        'countryCode' => 'GB',
+        'latitude' => 51.5074,
+        'longitude' => -0.1278,
+        'approximate' => true,
+        'source' => 'offline_mmdb',
+    ],
+];
+$liveUsIspWithLocalLondon = normalizeProviderResult('ipwhois', [
+    'success' => true,
+    'country' => 'United States',
+    'country_code' => 'US',
+    'connection' => ['org' => 'Example Networks'],
+], '128.94.2.134');
+$mergedLiveIspWithLocalLondon = mergeProviderResponseWithLocal(
+    json_encode($localLondonResponse),
+    $liveUsIspWithLocalLondon
+);
+testGetIpInfo(
+    'provider ISP-only response preserves an incompatible detailed local place',
+    $mergedLiveIspWithLocalLondon['location']['city'] === 'London'
+    && $mergedLiveIspWithLocalLondon['location']['countryCode'] === 'GB'
+    && $mergedLiveIspWithLocalLondon['rawIspInfo']['city'] === 'London'
+    && $mergedLiveIspWithLocalLondon['rawIspInfo']['country'] === 'GB'
+    && $mergedLiveIspWithLocalLondon['rawIspInfo']['org'] === 'Example Networks'
 );
 
 $sameCodeProviderLocation = mergeEarlierProviderLocation(
@@ -378,6 +476,7 @@ testGetIpInfo(
     'matching partial country name receives matching fallback code',
     $existingUkLocation['country'] === 'United Kingdom'
     && $existingUkLocation['countryCode'] === 'GB'
+    && $existingUkLocation['countryName'] === 'United Kingdom'
 );
 
 $countryFallback = [
@@ -434,13 +533,24 @@ testGetIpInfo(
 $trustedProxyBackup = [
     'REMOTE_ADDR' => $_SERVER['REMOTE_ADDR'] ?? null,
     'HTTP_X_FORWARDED_FOR' => $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null,
+    'HTTP_CLIENT_IP' => $_SERVER['HTTP_CLIENT_IP'] ?? null,
+    'HTTP_X_REAL_IP' => $_SERVER['HTTP_X_REAL_IP'] ?? null,
+    'HTTP_CF_CONNECTING_IPV6' => $_SERVER['HTTP_CF_CONNECTING_IPV6'] ?? null,
+    'TRUSTED_PROXIES' => getenv('TRUSTED_PROXIES'),
+    'TRUSTED_PROXY_IPS' => getenv('TRUSTED_PROXY_IPS'),
 ];
-putenv('TRUSTED_PROXIES=10.0.0.0/8');
+putenv('TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12');
+unset(
+    $_SERVER['HTTP_CLIENT_IP'],
+    $_SERVER['HTTP_X_REAL_IP'],
+    $_SERVER['HTTP_CF_CONNECTING_IPV6']
+);
 $_SERVER['REMOTE_ADDR'] = '10.1.2.3';
-$_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.10';
+$_SERVER['HTTP_X_FORWARDED_FOR'] =
+    '198.51.100.10, 203.0.113.20, 172.18.0.5, 10.9.0.4';
 testGetIpInfo(
-    'trusted proxy forwarding is honored',
-    getClientIp() === '203.0.113.10'
+    'trusted proxy chain selects the first untrusted hop from the right',
+    getClientIp() === '203.0.113.20'
 );
 putenv('TRUSTED_PROXIES=2001:4860:4860::ABCD');
 $_SERVER['REMOTE_ADDR'] = '2001:4860:4860::abcd';
@@ -450,13 +560,56 @@ testGetIpInfo(
     getClientIp() === '2001:db8::1234'
 );
 putenv('TRUSTED_PROXIES=');
+putenv('TRUSTED_PROXY_IPS=');
 $_SERVER['REMOTE_ADDR'] = '10.1.2.3';
-$_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.11';
+$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.30, 203.0.113.31';
 testGetIpInfo(
-    'untrusted forwarding header is ignored',
+    'unset trust accepts XFF from an implicit private peer',
+    getClientIp() === '203.0.113.31'
+);
+$_SERVER['REMOTE_ADDR'] = '::ffff:10.1.2.3';
+$_SERVER['HTTP_X_FORWARDED_FOR'] =
+    '::ffff:198.51.100.32, ::ffff:203.0.113.33';
+testGetIpInfo(
+    'IPv4-mapped proxy and XFF addresses are normalized right-to-left',
+    getClientIp() === '203.0.113.33'
+);
+unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+$_SERVER['HTTP_CLIENT_IP'] = '198.51.100.33';
+$_SERVER['HTTP_X_REAL_IP'] = '198.51.100.34';
+$_SERVER['HTTP_CF_CONNECTING_IPV6'] = '2001:db8::35';
+testGetIpInfo(
+    'implicit private peer does not authorize alternate forwarding headers',
     getClientIp() === '10.1.2.3'
 );
+unset(
+    $_SERVER['HTTP_CLIENT_IP'],
+    $_SERVER['HTTP_X_REAL_IP'],
+    $_SERVER['HTTP_CF_CONNECTING_IPV6']
+);
+putenv('TRUSTED_PROXIES=');
+$_SERVER['REMOTE_ADDR'] = '203.0.113.40';
+$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.41';
+testGetIpInfo(
+    'public direct peer does not authorize forwarding without explicit trust',
+    getClientIp() === '203.0.113.40'
+);
+putenv('TRUSTED_PROXIES=203.0.113.40');
+unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+$_SERVER['HTTP_X_REAL_IP'] = '198.51.100.42';
+testGetIpInfo(
+    'explicit public trusted peer authorizes alternate forwarding headers',
+    getClientIp() === '198.51.100.42'
+);
 foreach ($trustedProxyBackup as $key => $value) {
+    if ($key === 'TRUSTED_PROXIES' || $key === 'TRUSTED_PROXY_IPS') {
+        if ($value === false) {
+            putenv($key);
+        } else {
+            putenv($key . '=' . $value);
+        }
+        continue;
+    }
     if ($value === null) {
         unset($_SERVER[$key]);
     } else {
@@ -720,14 +873,125 @@ testGetIpInfo(
     && abs($mergedProviderLocationResponse['location']['latitude'] - 47.674) < 0.0001
     && abs($mergedProviderLocationResponse['location']['longitude'] + 122.122) < 0.0001
 );
+
+file_put_contents($providerRegistryTestFile, json_encode([
+    'provider_timeout_seconds' => 0.2,
+    'max_attempts' => 1,
+    'positive_cache_ttl_seconds' => 60,
+    'negative_cache_ttl_seconds' => 60,
+    'cooldown_seconds' => 60,
+    'providers' => [
+        [
+            'id' => 'complete-local-live',
+            'url_template' => 'https://provider-live.test/{ip}',
+            'normalizer' => 'ipwhois',
+            'enabled' => true,
+        ],
+    ],
+]));
+$completeOfflineResponse = json_encode(rebuildIpInfoResponse([
+    'rawIspInfo' => [
+        'ip' => '128.94.2.139',
+        'city' => 'London',
+        'region' => 'England',
+        'country' => 'GB',
+        'country_code' => 'GB',
+        'org' => 'Offline Networks',
+        'as_name' => 'Offline Networks',
+        'source' => 'offline_mmdb',
+    ],
+    'location' => [
+        'city' => 'London',
+        'region' => 'England',
+        'country' => 'United Kingdom',
+        'countryName' => 'United Kingdom',
+        'countryCode' => 'GB',
+        'latitude' => 51.5074,
+        'longitude' => -0.1278,
+        'approximate' => true,
+        'source' => 'offline_mmdb',
+    ],
+], '128.94.2.139'));
+$GLOBALS['getIP_offline_lookup'] = function () use ($completeOfflineResponse) {
+    return $completeOfflineResponse;
+};
+@unlink(IP_PROVIDER_CACHE_FILE);
+$GLOBALS['getIP_provider_http_get'] = function () {
+    return json_encode([
+        'success' => true,
+        'city' => 'Boydton',
+        'region' => 'Virginia',
+        'country' => 'United States',
+        'country_code' => 'US',
+        'latitude' => 36.66764,
+        'longitude' => -78.38754,
+        'connection' => ['org' => 'Live Networks'],
+    ]);
+};
+$liveOverCompleteLocal = json_decode(
+    getIspInfoProviderFallback('128.94.2.139'),
+    true
+);
+testGetIpInfo(
+    'enabled live provider wins over a complete offline record',
+    is_array($liveOverCompleteLocal)
+    && $liveOverCompleteLocal['location']['city'] === 'Boydton'
+    && $liveOverCompleteLocal['location']['source'] === 'ipwhois'
+    && $liveOverCompleteLocal['rawIspInfo']['org'] === 'Live Networks'
+);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$GLOBALS['getIP_provider_http_get'] = function () {
+    return null;
+};
+$completeLocalFallback = json_decode(
+    getIspInfoProviderFallback('128.94.2.140'),
+    true
+);
+testGetIpInfo(
+    'complete offline record survives provider failure',
+    is_array($completeLocalFallback)
+    && $completeLocalFallback['location']['city'] === 'London'
+    && $completeLocalFallback['location']['source'] === 'offline_mmdb'
+    && $completeLocalFallback['rawIspInfo']['org'] === 'Offline Networks'
+);
+
+$serverLocationBackup = file_exists(SERVER_LOCATION_CACHE_FILE)
+    ? file_get_contents(SERVER_LOCATION_CACHE_FILE)
+    : null;
+@unlink(SERVER_LOCATION_CACHE_FILE);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$_GET['distance'] = 'km';
+$serverLocationLookups = 0;
+$GLOBALS['getIP_http_get'] = function () use (&$serverLocationLookups) {
+    $serverLocationLookups++;
+    return json_encode(['loc' => '39.7684,-86.1580']);
+};
+$distanceFallbackResponse = json_decode(
+    getIspInfoProviderFallback('128.94.2.141'),
+    true
+);
+testGetIpInfo(
+    'provider fallback finalizes distance with one server lookup',
+    is_array($distanceFallbackResponse)
+    && $serverLocationLookups === 1
+    && preg_match(
+        '/\([^)]+ km\)$/',
+        $distanceFallbackResponse['processedString']
+    ) === 1
+);
+unset($_GET['distance'], $GLOBALS['getIP_http_get']);
+unset($GLOBALS['getIP_offline_lookup']);
+if ($serverLocationBackup !== null) {
+    file_put_contents(SERVER_LOCATION_CACHE_FILE, $serverLocationBackup);
+} else {
+    @unlink(SERVER_LOCATION_CACHE_FILE);
+}
+
 unset($GLOBALS['getIP_provider_http_get']);
 putenv('IP_PROVIDER_REGISTRY_FILE=');
 @unlink($providerRegistryTestFile);
 @unlink(IP_PROVIDER_CACHE_FILE);
 
-$serverLocationBackup = file_exists(SERVER_LOCATION_CACHE_FILE)
-    ? file_get_contents(SERVER_LOCATION_CACHE_FILE)
-    : null;
 @file_put_contents(
     SERVER_LOCATION_CACHE_FILE,
     "<?php\n\n\$serverLoc = '39.7684,-86.1580';\n"
@@ -767,13 +1031,80 @@ testGetIpInfo(
     is_array($providerCachedResult)
     && isset($providerCachedResult['rawIspInfo']['source'])
     && isset($providerCachedResult['location']['city'])
-    && !isset($providerCachedResult['rawIspInfo']['ip'])
-    && !isset($providerCachedResult['rawIspInfo']['loc'])
+    && $providerCachedResult['rawIspInfo']['ip'] === '203.0.113.7'
+    && isset($providerCachedResult['rawIspInfo']['loc'])
+);
+$coldCacheResponse = normalizeProviderResult('ipinfo', [
+    'ip' => '203.0.113.8',
+    'hostname' => 'edge.example.test',
+    'city' => 'Indianapolis',
+    'region' => 'Indiana',
+    'country_name' => 'United States',
+    'country_code' => 'US',
+    'loc' => '39.7684,-86.1580',
+    'org' => 'AS00001 Example Networks',
+    'postal' => '46204',
+    'timezone' => 'America/Indiana/Indianapolis',
+], '203.0.113.8');
+setPositiveProviderCache('203.0.113.8', $coldCacheResponse);
+$warmCacheResponse = getPositiveProviderCache('203.0.113.8');
+testGetIpInfo(
+    'positive cache cold and warm responses are identical',
+    is_array($coldCacheResponse)
+    && $coldCacheResponse === $warmCacheResponse
+    && $warmCacheResponse['rawIspInfo']['hostname'] === 'edge.example.test'
+    && $warmCacheResponse['rawIspInfo']['postal'] === '46204'
+    && $warmCacheResponse['rawIspInfo']['timezone'] ===
+        'America/Indiana/Indianapolis'
+);
+testGetIpInfo(
+    'provider cache directory and files use private modes',
+    is_dir(IP_PROVIDER_CACHE_DIR)
+    && (fileperms(IP_PROVIDER_CACHE_DIR) & 0777) === 0700
+    && is_file(IP_PROVIDER_CACHE_FILE)
+    && (fileperms(IP_PROVIDER_CACHE_FILE) & 0777) === 0600
+    && is_file(IP_PROVIDER_CACHE_LOCK_FILE)
+    && (fileperms(IP_PROVIDER_CACHE_LOCK_FILE) & 0777) === 0600
+);
+$cacheTargetFile = tempnam(sys_get_temp_dir(), 'librespeed-cache-target-');
+file_put_contents($cacheTargetFile, 'unchanged');
+@unlink(IP_PROVIDER_CACHE_FILE);
+$cacheSymlinkCreated = function_exists('symlink') &&
+    @symlink($cacheTargetFile, IP_PROVIDER_CACHE_FILE);
+$cacheSymlinkWrite = $cacheSymlinkCreated
+    ? writeIpProviderJson(IP_PROVIDER_CACHE_FILE, ['positive' => []])
+    : false;
+testGetIpInfo(
+    'provider cache refuses symlink targets',
+    !$cacheSymlinkCreated
+    || ($cacheSymlinkWrite === false
+        && is_link(IP_PROVIDER_CACHE_FILE)
+        && file_get_contents($cacheTargetFile) === 'unchanged')
+);
+@unlink(IP_PROVIDER_CACHE_FILE);
+@unlink($cacheTargetFile);
+chmod(IP_PROVIDER_CACHE_DIR, 0777);
+$wrongModeWrite = writeIpProviderJson(IP_PROVIDER_CACHE_FILE, ['positive' => []]);
+chmod(IP_PROVIDER_CACHE_DIR, 0700);
+testGetIpInfo(
+    'provider cache refuses a directory with unsafe permissions',
+    $wrongModeWrite === false
 );
 setNegativeProviderCache('198.51.100.7');
 testGetIpInfo(
     'provider negative cache is enforced',
     getNegativeProviderCache('198.51.100.7')
+);
+chmod(IP_PROVIDER_CACHE_FILE, 0644);
+$wrongFileModeRead = getNegativeProviderCache('198.51.100.7');
+$wrongFileModeWrite = writeIpProviderJson(
+    IP_PROVIDER_CACHE_FILE,
+    ['positive' => [], 'negative' => [], 'cooldowns' => []]
+);
+chmod(IP_PROVIDER_CACHE_FILE, 0600);
+testGetIpInfo(
+    'provider cache refuses files with unsafe permissions',
+    $wrongFileModeRead === false && $wrongFileModeWrite === false
 );
 $GLOBALS['getIP_provider_http_get'] = function ($url, $timeoutSeconds) {
     if (strpos($url, 'ipinfo.io') !== false) {
@@ -820,20 +1151,36 @@ unset($GLOBALS['getIP_provider_http_get']);
 
 putenv('DISABLE_IPINFO=true');
 testGetIpInfo('DISABLE_IPINFO disables metadata', isIpInfoDisabled());
-$GLOBALS['getIP_http_get'] = function ($url) {
-    throw new Exception('IPinfo API should be disabled');
+$GLOBALS['getIP_provider_http_get'] = function () {
+    throw new Exception('provider call should be disabled');
 };
 testGetIpInfo(
-    'DISABLE_IPINFO prevents direct API calls',
-    getIspInfo_ipinfoApi('128.94.2.134') === null
+    'DISABLE_IPINFO prevents provider fallback calls',
+    getIspInfoProviderFallback('128.94.2.134') === null
 );
-unset($GLOBALS['getIP_http_get']);
+unset($GLOBALS['getIP_provider_http_get']);
 putenv('DISABLE_IPINFO=');
 
-$GLOBALS['getIP_http_get'] = function ($url) {
+$ipinfoRegistryTestFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-ipinfo-registry-test-'
+);
+file_put_contents($ipinfoRegistryTestFile, json_encode([
+    'provider_timeout_seconds' => 0.2,
+    'max_attempts' => 1,
+    'positive_cache_ttl_seconds' => 60,
+    'negative_cache_ttl_seconds' => 60,
+    'cooldown_seconds' => 60,
+    'providers' => [$ipinfoProvider],
+]));
+putenv('IP_PROVIDER_REGISTRY_FILE=' . $ipinfoRegistryTestFile);
+$GLOBALS['getIP_offline_lookup'] = function () {
+    return null;
+};
+$GLOBALS['getIP_provider_http_get'] = function ($url) {
     $GLOBALS['getIP_last_url'] = $url;
     return json_encode([
-        'ip' => '128.94.2.134',
+        'ip' => '128.94.2.142',
         'hostname' => '128-94-2-134.example',
         'city' => 'Indianapolis',
         'region' => 'Indiana',
@@ -842,36 +1189,43 @@ $GLOBALS['getIP_http_get'] = function ($url) {
         'org' => 'AS00001 Example Networks',
     ]);
 };
-
-file_put_contents($keyFile, "<?php\n\n\$IPINFO_APIKEY = '';\n");
-$noKeyResponse = json_decode(getIspInfo_ipinfoApi('128.94.2.134'), true);
+putenv('IPINFO_APIKEY=');
+@unlink(IP_PROVIDER_CACHE_FILE);
+$noKeyResponse = json_decode(
+    getIspInfoProviderFallback('128.94.2.142'),
+    true
+);
 testGetIpInfo(
-    'API-key absent response is backward-compatible and structured',
+    'provider fallback without API key is backward-compatible and structured',
     is_array($noKeyResponse)
     && isset($noKeyResponse['processedString'])
     && isset($noKeyResponse['rawIspInfo'])
     && isset($noKeyResponse['location'])
 );
 testGetIpInfo(
-    'API-key absent call uses unauthenticated endpoint',
+    'provider fallback without key uses the unauthenticated endpoint',
     strpos($GLOBALS['getIP_last_url'], '?token=') === false
 );
 
-file_put_contents($keyFile, "<?php\n\n\$IPINFO_APIKEY = 'test-secret';\n");
-$keyResponse = json_decode(getIspInfo_ipinfoApi('128.94.2.134'), true);
+putenv('IPINFO_APIKEY=test-secret');
+@unlink(IP_PROVIDER_CACHE_FILE);
+$keyResponse = json_decode(
+    getIspInfoProviderFallback('128.94.2.143'),
+    true
+);
 testGetIpInfo(
-    'API-key present response retains processed and raw fields',
+    'provider fallback with API key retains processed and raw fields',
     is_array($keyResponse)
     && isset($keyResponse['processedString'])
     && isset($keyResponse['rawIspInfo'])
     && isset($keyResponse['location'])
 );
 testGetIpInfo(
-    'API-key present call includes token',
+    'provider fallback with key includes the token',
     strpos($GLOBALS['getIP_last_url'], '?token=test-secret') !== false
 );
 
-$GLOBALS['getIP_http_get'] = function ($url) {
+$GLOBALS['getIP_provider_http_get'] = function () {
     return json_encode([
         'city' => 'Indianapolis',
         'region' => 'Indiana',
@@ -879,16 +1233,20 @@ $GLOBALS['getIP_http_get'] = function ($url) {
         'loc' => '39.7684,-86.1580',
     ]);
 };
-$partialApiResponse = json_decode(getIspInfo_ipinfoApi('128.94.2.134'), true);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$partialApiResponse = json_decode(
+    getIspInfoProviderFallback('128.94.2.144'),
+    true
+);
 testGetIpInfo(
-    'location-only API response is supplemented with offline ISP metadata',
+    'provider fallback retains location-only API responses without an MMDB',
     is_array($partialApiResponse)
     && isset($partialApiResponse['processedString'])
     && strpos($partialApiResponse['processedString'], ' - ') !== false
     && isset($partialApiResponse['location']['city'])
 );
 
-$GLOBALS['getIP_http_get'] = function ($url) {
+$GLOBALS['getIP_provider_http_get'] = function () {
     return json_encode([
         'city' => 'Indianapolis',
         'region' => 'Indiana',
@@ -897,15 +1255,20 @@ $GLOBALS['getIP_http_get'] = function ($url) {
         'org' => 'AS8075',
     ]);
 };
-$asnOnlyApiResponse = json_decode(getIspInfo_ipinfoApi('128.94.2.134'), true);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$asnOnlyApiResponse = json_decode(
+    getIspInfoProviderFallback('128.94.2.145'),
+    true
+);
 testGetIpInfo(
-    'ASN-only API org is replaced by offline ISP name',
+    'bare ASN provider data retains location without an offline dependency',
     is_array($asnOnlyApiResponse)
-    && isset($asnOnlyApiResponse['rawIspInfo']['as_name'])
-    && $asnOnlyApiResponse['rawIspInfo']['org'] !== 'AS8075'
+    && isset($asnOnlyApiResponse['location']['city'])
+    && !isset($asnOnlyApiResponse['rawIspInfo']['org'])
+    && !isset($asnOnlyApiResponse['rawIspInfo']['as_name'])
 );
 
-$GLOBALS['getIP_http_get'] = function ($url) {
+$GLOBALS['getIP_provider_http_get'] = function () {
     return json_encode([
         'city' => 'Indianapolis',
         'region' => 'Indiana',
@@ -914,7 +1277,11 @@ $GLOBALS['getIP_http_get'] = function ($url) {
         'org' => 'AS00001 Example Networks',
     ]);
 };
-$malformedLocationResponse = json_decode(getIspInfo_ipinfoApi('128.94.2.134'), true);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$malformedLocationResponse = json_decode(
+    getIspInfoProviderFallback('128.94.2.146'),
+    true
+);
 testGetIpInfo(
     'malformed loc is omitted without discarding valid city metadata',
     is_array($malformedLocationResponse)
@@ -922,6 +1289,44 @@ testGetIpInfo(
     && !isset($malformedLocationResponse['location']['latitude'])
     && $malformedLocationResponse['location']['city'] === 'Indianapolis'
 );
+
+$earlierProviderLocation = normalizeProviderResult('ipinfo', [
+    'city' => 'London',
+    'region' => 'England',
+    'country_name' => 'United Kingdom',
+    'country_code' => 'GB',
+    'loc' => '51.5074,-0.1278',
+], '128.94.2.147');
+$laterIspOnlyProvider = normalizeProviderResult('ipwhois', [
+    'success' => true,
+    'country' => 'United States',
+    'country_code' => 'US',
+    'connection' => ['org' => 'Example Networks'],
+], '128.94.2.147');
+$laterIspOnlyProvider['location'] = mergeEarlierProviderLocation(
+    $laterIspOnlyProvider['location'],
+    $earlierProviderLocation['location']
+);
+$laterIspOnlyProvider = rebuildIpInfoResponse(
+    $laterIspOnlyProvider,
+    '128.94.2.147'
+);
+testGetIpInfo(
+    'conflicting provider location rebuilds raw fields from retained place',
+    $laterIspOnlyProvider['location']['city'] === 'London'
+    && $laterIspOnlyProvider['rawIspInfo']['city'] === 'London'
+    && $laterIspOnlyProvider['rawIspInfo']['country'] === 'GB'
+    && $laterIspOnlyProvider['rawIspInfo']['country_name'] === 'United Kingdom'
+    && $laterIspOnlyProvider['rawIspInfo']['loc'] === '51.507,-0.128'
+    && $laterIspOnlyProvider['rawIspInfo']['org'] === 'Example Networks'
+    && $laterIspOnlyProvider['location']['countryCode'] === 'GB'
+);
+
+unset($GLOBALS['getIP_provider_http_get'], $GLOBALS['getIP_offline_lookup']);
+putenv('IPINFO_APIKEY=');
+putenv('IP_PROVIDER_REGISTRY_FILE=');
+@unlink($ipinfoRegistryTestFile);
+@unlink(IP_PROVIDER_CACHE_FILE);
 
 $redactedIspInfo = redactTelemetryIspInfo(json_encode([
     'processedString' => '128.94.2.134 - Example Networks, US',
@@ -978,17 +1383,41 @@ testGetIpInfo(
     && !isset($nestedRedactedIspInfoData['rawIspInfo']['loc'])
 );
 
+$redactedTelemetryLog = redactTelemetryText(
+    'probe completed from 128.94.2.134 via ' .
+    '"hostname":"edge.example.test" with diagnostic details retained'
+);
+testGetIpInfo(
+    'telemetry log redaction preserves non-IP diagnostic content',
+    strpos($redactedTelemetryLog, '0.0.0.0') !== false
+    && strpos($redactedTelemetryLog, '"hostname":"REDACTED"') !== false
+    && strpos($redactedTelemetryLog, 'diagnostic details retained') !== false
+    && strpos($redactedTelemetryLog, '128.94.2.134') === false
+);
+
 if ($originalKeyFile !== null) {
     file_put_contents($keyFile, $originalKeyFile);
+    if ($originalKeyFileMode !== null) {
+        chmod($keyFile, $originalKeyFileMode);
+    }
 } else {
     @unlink($keyFile);
 }
 if ($originalProviderCache !== null) {
-    file_put_contents($providerCacheFile, $originalProviderCache);
+    $originalProviderCacheData = json_decode($originalProviderCache, true);
+    if (is_array($originalProviderCacheData)) {
+        writeIpProviderJson(IP_PROVIDER_CACHE_FILE, $originalProviderCacheData);
+    } else {
+        @unlink($providerCacheFile);
+    }
 } else {
     @unlink($providerCacheFile);
 }
-unset($GLOBALS['getIP_http_get']);
+unset(
+    $GLOBALS['getIP_http_get'],
+    $GLOBALS['getIP_provider_http_get'],
+    $GLOBALS['getIP_offline_lookup']
+);
 
 if (count($failures) > 0) {
     fwrite(STDERR, "getIP PHP tests failed:\n- " . implode("\n- ", $failures) . "\n");

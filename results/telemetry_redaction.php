@@ -1,5 +1,20 @@
 <?php
 
+function redactTelemetryText($text)
+{
+    if (!is_string($text)) {
+        return $text;
+    }
+    $ipv4Regex = '/(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/';
+    $ipv6Regex = '/(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))/';
+    $hostnameRegex = '/"hostname":"([^\\\\"]|\\\\")*"/';
+
+    $text = preg_replace($ipv4Regex, '0.0.0.0', $text);
+    $text = preg_replace($ipv6Regex, '0.0.0.0', $text);
+    $text = preg_replace($hostnameRegex, '"hostname":"REDACTED"', $text);
+    return is_string($text) ? $text : '';
+}
+
 function redactTelemetryIspInfo($ispinfo)
 {
     $decoded = json_decode($ispinfo, true);
@@ -13,6 +28,7 @@ function redactTelemetryIspInfo($ispinfo)
             'city',
             'region',
             'country',
+            'countryName',
             'countryCode',
             'country_name',
             'country_code',

@@ -12,16 +12,23 @@ define('API_KEY_FILE', __DIR__ . '/getIP_ipInfo_apikey.php');
 define('SERVER_LOCATION_CACHE_FILE', __DIR__ . '/getIP_serverLocation.php');
 define('OFFLINE_IPINFO_DB_FILE', __DIR__ . '/country_asn.mmdb');
 define('IP_PROVIDER_REGISTRY_FILE', __DIR__ . '/../ip-providers.json');
+$ipProviderCacheOwner = function_exists('posix_geteuid')
+    ? posix_geteuid()
+    : (function_exists('getmyuid') ? getmyuid() : 'unknown');
+define(
+    'IP_PROVIDER_CACHE_DIR',
+    rtrim(sys_get_temp_dir(), '/\\') . '/librespeed-ip-provider-cache-' .
+        hash('sha256', __DIR__ . ':' . $ipProviderCacheOwner)
+);
 define(
     'IP_PROVIDER_CACHE_FILE',
-    rtrim(sys_get_temp_dir(), '/\\') . '/librespeed-ip-provider-cache-' .
-        hash('sha256', __DIR__) . '.json'
+    IP_PROVIDER_CACHE_DIR . '/cache.json'
 );
 define(
     'IP_PROVIDER_CACHE_LOCK_FILE',
-    rtrim(sys_get_temp_dir(), '/\\') . '/librespeed-ip-provider-cache-' .
-        hash('sha256', __DIR__) . '.lock'
+    IP_PROVIDER_CACHE_DIR . '/lock'
 );
+unset($ipProviderCacheOwner);
 
 require_once __DIR__ . '/getIP_util.php';
 
@@ -219,7 +226,7 @@ function normalizeIpInfoCountryName($data)
     }
     foreach (['country_name', 'countryName'] as $key) {
         $value = normalizeIpInfoText($data[$key] ?? null);
-        if ($value !== null) {
+        if ($value !== null && preg_match('/^[A-Za-z]{2}$/', $value) !== 1) {
             return $value;
         }
     }
@@ -338,9 +345,7 @@ function normalizeApproximateLocation($data, $source)
     }
     $countryCode = normalizeIpInfoCountryCode($data);
     $countryName = normalizeIpInfoCountryName($data);
-    if ($countryName === null && $countryCode !== null) {
-        $countryName = $countryCode;
-    }
+    $country = $countryName !== null ? $countryName : $countryCode;
     $city = normalizeIpInfoCityName($data);
     $region = normalizeIpInfoRegionName($data);
     $coordinates = normalizeIpInfoCoordinates($data);
@@ -352,8 +357,11 @@ function normalizeApproximateLocation($data, $source)
     if ($region !== null) {
         $location['region'] = $region;
     }
+    if ($country !== null) {
+        $location['country'] = $country;
+    }
     if ($countryName !== null) {
-        $location['country'] = $countryName;
+        $location['countryName'] = $countryName;
     }
     if ($countryCode !== null) {
         $location['countryCode'] = $countryCode;
@@ -374,6 +382,42 @@ function normalizeApproximateLocation($data, $source)
     return $location;
 }
 
+function getApproximateLocationCountryParts($location)
+{
+    if (!is_array($location)) {
+        return ['name' => null, 'code' => null, 'present' => false];
+    }
+    $name = normalizeIpInfoCountryName($location);
+    $code = normalizeIpInfoCountryCode($location);
+    $present = $name !== null || $code !== null ||
+        array_key_exists('country', $location) ||
+        array_key_exists('countryName', $location) ||
+        array_key_exists('countryCode', $location);
+    return ['name' => $name, 'code' => $code, 'present' => $present];
+}
+
+function approximateLocationCountriesCompatible($first, $second)
+{
+    $firstCountry = getApproximateLocationCountryParts($first);
+    $secondCountry = getApproximateLocationCountryParts($second);
+    if (!$firstCountry['present'] || !$secondCountry['present']) {
+        return true;
+    }
+    if (is_string($firstCountry['code']) && is_string($secondCountry['code'])) {
+        return strtoupper($firstCountry['code']) === strtoupper($secondCountry['code']);
+    }
+    if (is_string($firstCountry['name']) && is_string($secondCountry['name'])) {
+        return strcasecmp($firstCountry['name'], $secondCountry['name']) === 0;
+    }
+    if ((is_string($firstCountry['code']) && !is_string($firstCountry['name']) &&
+         is_string($secondCountry['name']) && !is_string($secondCountry['code'])) ||
+        (is_string($secondCountry['code']) && !is_string($secondCountry['name']) &&
+         is_string($firstCountry['name']) && !is_string($firstCountry['code']))) {
+        return false;
+    }
+    return true;
+}
+
 function mergeApproximateLocations($apiLocation, $offlineLocation)
 {
     if (!is_array($apiLocation)) {
@@ -383,10 +427,7 @@ function mergeApproximateLocations($apiLocation, $offlineLocation)
         return $apiLocation;
     }
 
-    $primaryCode = normalizeIpInfoCountryCode($apiLocation);
-    $fallbackCode = normalizeIpInfoCountryCode($offlineLocation);
-    if (is_string($primaryCode) && is_string($fallbackCode) &&
-        $primaryCode !== $fallbackCode) {
+    if (!approximateLocationCountriesCompatible($apiLocation, $offlineLocation)) {
         return $apiLocation;
     }
 
@@ -426,25 +467,17 @@ function mergeApproximateLocations($apiLocation, $offlineLocation)
                 $merged[$key] = $offlineLocation[$key];
             }
         }
-        foreach (['country', 'countryCode'] as $key) {
-            if (!array_key_exists($key, $merged) && array_key_exists($key, $offlineLocation)) {
-                $merged[$key] = $offlineLocation[$key];
-            }
-        }
+        $merged = supplementLocationCountry($merged, $offlineLocation);
     } else if ($fallbackHasPlace) {
-        foreach (['city', 'region', 'latitude', 'longitude', 'lat', 'lon',
-                  'country', 'countryCode'] as $key) {
+        foreach (['city', 'region', 'latitude', 'longitude', 'lat', 'lon'] as $key) {
             if (array_key_exists($key, $offlineLocation)) {
                 $merged[$key] = $offlineLocation[$key];
             }
         }
         $merged['source'] = $offlineLocation['source'] ?? ($apiLocation['source'] ?? 'provider');
+        $merged = supplementLocationCountry($merged, $offlineLocation);
     } else {
-        foreach (['country', 'countryCode'] as $key) {
-            if (!array_key_exists($key, $merged) && array_key_exists($key, $offlineLocation)) {
-                $merged[$key] = $offlineLocation[$key];
-            }
-        }
+        $merged = supplementLocationCountry($merged, $offlineLocation);
     }
 
     $merged['approximate'] = true;
@@ -463,37 +496,30 @@ function supplementLocationCountry($location, $fallbackLocation)
         return $location;
     }
 
-    $fallbackCountry = $fallbackLocation['country'] ?? null;
-    $fallbackCode = $fallbackLocation['countryCode'] ?? null;
-    $validFallbackPair = is_string($fallbackCountry) &&
-        $fallbackCountry !== '' &&
-        is_string($fallbackCode) &&
-        $fallbackCode !== '';
-    if (!$validFallbackPair) {
+    $fallbackCountry = getApproximateLocationCountryParts($fallbackLocation);
+    if (!$fallbackCountry['present'] ||
+        !approximateLocationCountriesCompatible($location, $fallbackLocation)) {
         return $location;
     }
 
-    $locationCountry = $location['country'] ?? null;
-    $locationCode = $location['countryCode'] ?? null;
-
-    if (!is_string($locationCountry) && !is_string($locationCode)) {
-        $location['country'] = $fallbackCountry;
-        $location['countryCode'] = $fallbackCode;
-        return $location;
+    $locationCountry = getApproximateLocationCountryParts($location);
+    if (is_string($fallbackCountry['name'])) {
+        if (!is_string($locationCountry['name']) ||
+            normalizeIpInfoCountryName($location) === null) {
+            $location['country'] = $fallbackCountry['name'];
+        }
+        if (!array_key_exists('countryName', $location)) {
+            $location['countryName'] = $fallbackCountry['name'];
+        }
     }
-
-    if (is_string($locationCountry) && !is_string($locationCode) &&
-        ($locationCountry === $fallbackCountry || $locationCountry === $fallbackCode)) {
-        $location['countryCode'] = $fallbackCode;
-        return $location;
+    if (is_string($fallbackCountry['code']) && !is_string($locationCountry['code'])) {
+        $location['countryCode'] = $fallbackCountry['code'];
     }
-
-    if (is_string($locationCode) && !is_string($locationCountry) &&
-        ($locationCode === $fallbackCode || $locationCode === $fallbackCountry)) {
-        $location['country'] = $fallbackCountry;
-        return $location;
+    if (!array_key_exists('country', $location)) {
+        $location['country'] = is_string($fallbackCountry['name'])
+            ? $fallbackCountry['name']
+            : $fallbackCountry['code'];
     }
-
     return $location;
 }
 
@@ -584,6 +610,127 @@ function sanitizeIpInfoRawIspInfo($data, $source)
     return count($raw) > 0 ? $raw : '';
 }
 
+function synchronizeIpInfoRawLocation($raw, $location)
+{
+    if (!is_array($raw)) {
+        $raw = [];
+    }
+    foreach (
+        [
+            'city',
+            'city_name',
+            'region',
+            'region_name',
+            'country',
+            'country_name',
+            'countryName',
+            'country_code',
+            'countryCode',
+            'loc',
+            'latitude',
+            'longitude',
+            'lat',
+            'lon',
+        ] as $key
+    ) {
+        unset($raw[$key]);
+    }
+    if (!is_array($location)) {
+        return $raw;
+    }
+
+    $city = normalizeIpInfoCityName($location);
+    $region = normalizeIpInfoRegionName($location);
+    $countryName = normalizeIpInfoCountryName($location);
+    $countryCode = normalizeIpInfoCountryCode($location);
+    $coordinates = normalizeIpInfoCoordinates($location);
+    if ($city !== null) {
+        $raw['city'] = $city;
+    }
+    if ($region !== null) {
+        $raw['region'] = $region;
+    }
+    if ($countryName !== null) {
+        $raw['country_name'] = $countryName;
+    }
+    if ($countryCode !== null) {
+        $raw['country'] = $countryCode;
+        $raw['country_code'] = $countryCode;
+    } elseif ($countryName !== null) {
+        $raw['country'] = $countryName;
+    }
+    if (is_array($coordinates)) {
+        $raw['loc'] = $coordinates[0] . ',' . $coordinates[1];
+    }
+    return $raw;
+}
+
+function formatIpInfoProcessedString($ip, $isp, $location)
+{
+    $processed = $ip;
+    $countryCode = normalizeIpInfoCountryCode($location);
+    $countryName = normalizeIpInfoCountryName($location);
+    $processedCountry = $countryCode ?: $countryName;
+    if (!is_string($processedCountry) && is_array($location)) {
+        $processedCountry = normalizeIpInfoText($location['country'] ?? null);
+    }
+    if (is_string($isp)) {
+        $processed .= ' - ' . $isp;
+        if (is_string($processedCountry)) {
+            $processed .= ', ' . $processedCountry;
+        }
+        return $processed;
+    }
+    if (is_string($processedCountry)) {
+        return $processed . ' - ' . $processedCountry;
+    }
+    $place = [];
+    $city = normalizeIpInfoCityName($location);
+    $region = normalizeIpInfoRegionName($location);
+    if ($city !== null) {
+        $place[] = $city;
+    }
+    if ($region !== null) {
+        $place[] = $region;
+    }
+    if (count($place) > 0) {
+        $processed .= ' - ' . implode(', ', $place);
+    }
+    return $processed;
+}
+
+function rebuildIpInfoResponse($response, $ip)
+{
+    if (!is_array($response)) {
+        return null;
+    }
+    $raw = is_array($response['rawIspInfo'] ?? null)
+        ? $response['rawIspInfo']
+        : [];
+    $raw['ip'] = $ip;
+    $location = is_array($response['location'] ?? null)
+        ? $response['location']
+        : null;
+    $locationSourceChanged = is_array($location) &&
+        is_string($raw['source'] ?? null) &&
+        is_string($location['source'] ?? null) &&
+        $raw['source'] !== $location['source'];
+    if ($locationSourceChanged) {
+        unset($raw['postal'], $raw['postal_code'], $raw['timezone'], $raw['time_zone']);
+    }
+    if (is_array($location)) {
+        $raw = synchronizeIpInfoRawLocation($raw, $location);
+        $raw['ip'] = $ip;
+    }
+    $response['rawIspInfo'] = count($raw) > 0 ? $raw : '';
+    $response['processedString'] = formatIpInfoProcessedString(
+        $ip,
+        normalizeIspName($raw),
+        $location
+    );
+    return $response;
+}
+
 function ipInfoHttpGet($url)
 {
     if (isset($GLOBALS['getIP_http_get']) && is_callable($GLOBALS['getIP_http_get'])) {
@@ -596,15 +743,6 @@ function ipInfoHttpGet($url)
     ]);
     $json = @file_get_contents($url, false, $context);
     return is_string($json) ? $json : null;
-}
-
-function buildIpInfoApiUrl($ip, $apiKey = '')
-{
-    $url = 'https://ipinfo.io/' . rawurlencode($ip) . '/json';
-    if (is_string($apiKey) && $apiKey !== '') {
-        $url .= '?token=' . rawurlencode($apiKey);
-    }
-    return $url;
 }
 
 function buildIpInfoServerUrl($apiKey = '')
@@ -709,110 +847,6 @@ function getIpInfoServerLoc($apiKey)
     return $serverLoc;
 }
 
-function getIspInfo_ipinfoApi($ip)
-{
-    if (isIpInfoDisabled()) {
-        return null;
-    }
-    if (!isPublicIpAddress($ip)) {
-        return null;
-    }
-    $apiKey = '';
-    if (file_exists(API_KEY_FILE) && is_readable(API_KEY_FILE)) {
-        require API_KEY_FILE;
-        if (isset($IPINFO_APIKEY) && is_string($IPINFO_APIKEY)) {
-            $apiKey = trim($IPINFO_APIKEY);
-        }
-    }
-    $json = ipInfoHttpGet(buildIpInfoApiUrl($ip, $apiKey));
-    if (!is_string($json)) {
-        return null;
-    }
-    $data = json_decode($json, true);
-    if (!is_array($data) || isset($data['error']) || ($data['bogon'] ?? false) === true) {
-        return null;
-    }
-    $isp = normalizeIspName($data);
-    $countryCode = normalizeIpInfoCountryCode($data);
-    $countryName = normalizeIpInfoCountryName($data);
-    $location = normalizeApproximateLocation($data, 'ipinfo_api');
-
-    if ($isp === null || $location === null ||
-        !array_key_exists('city', $location) ||
-        !array_key_exists('region', $location) ||
-        !is_array(normalizeIpInfoCoordinates($location))) {
-        $offlineJson = getIspInfo_ipinfoOfflineDb($ip);
-        if (is_string($offlineJson)) {
-            $offline = json_decode($offlineJson, true);
-            if (is_array($offline)) {
-                $offlineRaw = is_array($offline['rawIspInfo'] ?? null)
-                    ? $offline['rawIspInfo']
-                    : null;
-                if ($isp === null && is_array($offlineRaw)) {
-                    $isp = normalizeIspName($offlineRaw);
-                }
-                if (is_array($offlineLocation = $offline['location'] ?? null)) {
-                    $location = mergeApproximateLocations($location, $offlineLocation);
-                }
-                if ($isp !== null) {
-                    $orgIsAsnOnly = isset($data['org']) &&
-                        is_string($data['org']) &&
-                        preg_match('/^AS\d+\s*$/i', trim($data['org'])) === 1;
-                    if (!isset($data['org']) || $orgIsAsnOnly) {
-                        $data['org'] = $isp;
-                    }
-                    $data['as_name'] = $isp;
-                }
-            }
-        }
-        $countryCode = normalizeIpInfoCountryCode($location);
-        $countryName = normalizeIpInfoCountryName($location);
-    }
-
-    if ($isp === null && $location === null) {
-        return null;
-    }
-
-    $distance = null;
-    if (isset($_GET['distance']) && in_array($_GET['distance'], ['mi', 'km'], true)) {
-        $clientCoordinates = is_array($location)
-            ? normalizeIpInfoCoordinates($location)
-            : null;
-        $clientLoc = is_array($clientCoordinates)
-            ? $clientCoordinates[0] . ',' . $clientCoordinates[1]
-            : ($data['loc'] ?? null);
-        if (is_string($clientLoc) && parseIpInfoLocationString($clientLoc) !== null) {
-            $serverLoc = getIpInfoServerLoc($apiKey);
-            if (is_string($serverLoc)) {
-                $distance = calculateIpInfoDistance($clientLoc, $serverLoc, $_GET['distance']);
-            }
-        }
-    }
-
-    $processedString = $ip;
-    $processedCountry = $countryCode ?: $countryName;
-    if ($isp !== null) {
-        $processedString .= ' - ' . $isp;
-        if ($processedCountry !== null) {
-            $processedString .= ', ' . $processedCountry;
-        }
-    } elseif ($processedCountry !== null) {
-        $processedString .= ' - ' . $processedCountry;
-    }
-    if (is_string($distance)) {
-        $processedString .= ' (' . $distance . ')';
-    }
-
-    $response = [
-        'processedString' => $processedString,
-        'rawIspInfo' => sanitizeIpInfoRawIspInfo($data, 'ipinfo_api'),
-    ];
-    if ($location !== null) {
-        $response['location'] = $location;
-    }
-    return json_encode($response);
-}
-
 function getIpInfoApiKey()
 {
     $apiKey = getIpInfoEnvironmentValue('IPINFO_APIKEY');
@@ -838,17 +872,130 @@ function readIpProviderJson($path)
     return is_array($data) ? $data : null;
 }
 
+function getIpProviderCacheOwnerId()
+{
+    if (function_exists('posix_geteuid')) {
+        return posix_geteuid();
+    }
+    if (function_exists('getmyuid')) {
+        return getmyuid();
+    }
+    return null;
+}
+
+function isSecureIpProviderCachePath($path, $directory, $mode)
+{
+    $stat = @lstat($path);
+    if (!is_array($stat) || is_link($path)) {
+        return false;
+    }
+    if ($directory ? !is_dir($path) : !is_file($path)) {
+        return false;
+    }
+    if (($stat['mode'] & 0777) !== $mode) {
+        return false;
+    }
+    $owner = getIpProviderCacheOwnerId();
+    return $owner === null || !isset($stat['uid']) || (int) $stat['uid'] === (int) $owner;
+}
+
+function ensureIpProviderCacheDirectory()
+{
+    if (@lstat(IP_PROVIDER_CACHE_DIR) !== false) {
+        return isSecureIpProviderCachePath(IP_PROVIDER_CACHE_DIR, true, 0700);
+    }
+    if (!@mkdir(IP_PROVIDER_CACHE_DIR, 0700)) {
+        return isSecureIpProviderCachePath(IP_PROVIDER_CACHE_DIR, true, 0700);
+    }
+    @chmod(IP_PROVIDER_CACHE_DIR, 0700);
+    return isSecureIpProviderCachePath(IP_PROVIDER_CACHE_DIR, true, 0700);
+}
+
+function openIpProviderCacheLock()
+{
+    if (!ensureIpProviderCacheDirectory()) {
+        return false;
+    }
+
+    $exists = @lstat(IP_PROVIDER_CACHE_LOCK_FILE) !== false;
+    if ($exists && !isSecureIpProviderCachePath(IP_PROVIDER_CACHE_LOCK_FILE, false, 0600)) {
+        return false;
+    }
+    $lock = @fopen(IP_PROVIDER_CACHE_LOCK_FILE, $exists ? 'c+b' : 'x+b');
+    if (!is_resource($lock)) {
+        return false;
+    }
+    if (!$exists) {
+        @chmod(IP_PROVIDER_CACHE_LOCK_FILE, 0600);
+    }
+    if (!isSecureIpProviderCachePath(IP_PROVIDER_CACHE_LOCK_FILE, false, 0600)) {
+        fclose($lock);
+        return false;
+    }
+    return $lock;
+}
+
 function writeIpProviderJson($path, $data)
 {
+    if ($path !== IP_PROVIDER_CACHE_FILE || !ensureIpProviderCacheDirectory()) {
+        return false;
+    }
+    if (@lstat($path) !== false &&
+        !isSecureIpProviderCachePath($path, false, 0600)) {
+        return false;
+    }
+
     $json = json_encode($data, JSON_UNESCAPED_SLASHES);
     if (!is_string($json)) {
         return false;
     }
-    $temp = $path . '.tmp-' . getmypid();
-    if (@file_put_contents($temp, $json, LOCK_EX) === false) {
+
+    $temp = null;
+    $handle = false;
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        try {
+            $candidate = IP_PROVIDER_CACHE_DIR . '/cache.tmp-' .
+                bin2hex(random_bytes(16));
+        } catch (Throwable $e) {
+            return false;
+        }
+        $candidateHandle = @fopen($candidate, 'x+b');
+        if (is_resource($candidateHandle)) {
+            $temp = $candidate;
+            $handle = $candidateHandle;
+            break;
+        }
+    }
+    if (!is_resource($handle) || !is_string($temp)) {
         return false;
     }
-    if (!@rename($temp, $path)) {
+
+    @chmod($temp, 0600);
+    $written = true;
+    $offset = 0;
+    $length = strlen($json);
+    while ($offset < $length) {
+        $count = @fwrite($handle, substr($json, $offset));
+        if (!is_int($count) || $count <= 0) {
+            $written = false;
+            break;
+        }
+        $offset += $count;
+    }
+    if ($written) {
+        $written = @fflush($handle);
+    }
+    if ($written && function_exists('fsync')) {
+        $written = @fsync($handle);
+    }
+    fclose($handle);
+
+    if (!$written ||
+        !isSecureIpProviderCachePath($temp, false, 0600) ||
+        (@lstat($path) !== false &&
+         !isSecureIpProviderCachePath($path, false, 0600)) ||
+        !@rename($temp, $path) ||
+        !isSecureIpProviderCachePath($path, false, 0600)) {
         @unlink($temp);
         return false;
     }
@@ -857,7 +1004,12 @@ function writeIpProviderJson($path, $data)
 
 function readIpProviderCache()
 {
-    $cache = readIpProviderJson(IP_PROVIDER_CACHE_FILE);
+    $cache = null;
+    if (ensureIpProviderCacheDirectory() &&
+        @lstat(IP_PROVIDER_CACHE_FILE) !== false &&
+        isSecureIpProviderCachePath(IP_PROVIDER_CACHE_FILE, false, 0600)) {
+        $cache = readIpProviderJson(IP_PROVIDER_CACHE_FILE);
+    }
     if (!is_array($cache)) {
         $cache = [];
     }
@@ -911,50 +1063,7 @@ function getPositiveProviderCache($ip)
         return null;
     }
     $response = is_array($entry['response']) ? $entry['response'] : null;
-    if (!is_array($response)) {
-        return null;
-    }
-    $response['processedString'] = $ip;
-    $raw = is_array($response['rawIspInfo'] ?? null)
-        ? $response['rawIspInfo']
-        : [];
-    $isp = normalizeIspName($raw);
-    $location = is_array($response['location'] ?? null)
-        ? $response['location']
-        : null;
-    $countryCode = is_array($location)
-        ? normalizeIpInfoCountryCode($location)
-        : null;
-    $countryName = is_array($location)
-        ? normalizeIpInfoCountryName($location)
-        : null;
-    $processedCountry = $countryCode ?: $countryName;
-    if ($isp !== null) {
-        $response['processedString'] .= ' - ' . $isp;
-        if ($processedCountry !== null) {
-            $response['processedString'] .= ', ' . $processedCountry;
-        }
-    } elseif ($processedCountry !== null) {
-        $response['processedString'] .= ' - ' . $processedCountry;
-    }
-    if (isset($_GET['distance']) && in_array($_GET['distance'], ['mi', 'km'], true) &&
-        is_array($location)) {
-        $coordinates = normalizeIpInfoCoordinates($location);
-        if (is_array($coordinates)) {
-            $serverLoc = getIpInfoServerLoc(getIpInfoApiKey());
-            if (is_string($serverLoc)) {
-                $distance = calculateIpInfoDistance(
-                    $coordinates[0] . ',' . $coordinates[1],
-                    $serverLoc,
-                    $_GET['distance']
-                );
-                if (is_string($distance)) {
-                    $response['processedString'] .= ' (' . $distance . ')';
-                }
-            }
-        }
-    }
-    return $response;
+    return rebuildIpInfoResponse($response, $ip);
 }
 
 function sanitizeProviderCacheResponse($response)
@@ -963,21 +1072,14 @@ function sanitizeProviderCacheResponse($response)
         return null;
     }
     unset($response['processedString']);
-    if (isset($response['rawIspInfo']) && is_array($response['rawIspInfo'])) {
-        foreach (['ip', 'hostname', 'loc', 'postal', 'timezone'] as $key) {
-            unset($response['rawIspInfo'][$key]);
-        }
-    }
     return $response;
 }
 
 function modifyIpProviderCache($callback)
 {
-    $lock = @fopen(IP_PROVIDER_CACHE_LOCK_FILE, 'c');
+    $lock = openIpProviderCacheLock();
     if (!is_resource($lock)) {
-        $cache = readIpProviderCache();
-        $callback($cache);
-        return writeIpProviderJson(IP_PROVIDER_CACHE_FILE, $cache);
+        return false;
     }
     if (!flock($lock, LOCK_EX)) {
         fclose($lock);
@@ -998,11 +1100,13 @@ function setPositiveProviderCache($ip, $response)
     if (is_array($registry) && isset($registry['positive_cache_ttl_seconds'])) {
         $ttl = max(1, (int) $registry['positive_cache_ttl_seconds']);
     }
-    $cachedResponse = sanitizeProviderCacheResponse($response);
+    $cachedResponse = sanitizeProviderCacheResponse(
+        rebuildIpInfoResponse($response, $ip)
+    );
     if (!is_array($cachedResponse)) {
-        return;
+        return false;
     }
-    modifyIpProviderCache(function (&$cache) use ($ttl, $ip, $cachedResponse) {
+    return modifyIpProviderCache(function (&$cache) use ($ttl, $ip, $cachedResponse) {
         $cache['positive'][providerCacheKey($ip)] = [
             'expires' => time() + $ttl,
             'response' => $cachedResponse,
@@ -1026,7 +1130,7 @@ function setNegativeProviderCache($ip)
     if (is_array($registry) && isset($registry['negative_cache_ttl_seconds'])) {
         $ttl = max(1, (int) $registry['negative_cache_ttl_seconds']);
     }
-    modifyIpProviderCache(function (&$cache) use ($ttl, $ip) {
+    return modifyIpProviderCache(function (&$cache) use ($ttl, $ip) {
         $cache['negative'][providerCacheKey($ip)] = [
             'expires' => time() + $ttl,
         ];
@@ -1048,7 +1152,7 @@ function setProviderCooldown($providerId)
     if (is_array($registry) && isset($registry['cooldown_seconds'])) {
         $ttl = max(1, (int) $registry['cooldown_seconds']);
     }
-    modifyIpProviderCache(function (&$cache) use ($ttl, $providerId) {
+    return modifyIpProviderCache(function (&$cache) use ($ttl, $providerId) {
         $cache['cooldowns'][$providerId] = [
             'expires' => time() + $ttl,
         ];
@@ -1427,8 +1531,11 @@ function normalizeProviderResult($providerId, $data, $ip)
             $countryCode = null;
         }
     }
-    if ($countryName === null && $countryCode !== null) {
-        $countryName = $countryCode;
+    if (is_string($countryName) && preg_match('/^[A-Za-z]{2}$/', trim($countryName)) === 1) {
+        if ($countryCode === null) {
+            $countryCode = strtoupper(trim($countryName));
+        }
+        $countryName = null;
     }
     $latitude = is_numeric($latitude) ? roundProviderCoordinate($latitude) : null;
     $longitude = is_numeric($longitude) ? roundProviderCoordinate($longitude) : null;
@@ -1439,15 +1546,6 @@ function normalizeProviderResult($providerId, $data, $ip)
         $longitude = null;
     }
 
-    $location = null;
-    $locationData = [
-        'city' => $city,
-        'region' => $region,
-        'country' => $countryName,
-        'country_code' => $countryCode,
-        'latitude' => $latitude,
-        'longitude' => $longitude,
-    ];
     $location = normalizeApproximateLocation([
         'city' => $city,
         'region' => $region,
@@ -1458,17 +1556,6 @@ function normalizeProviderResult($providerId, $data, $ip)
     ], $providerId);
     if ($isp === null && $location === null) {
         return null;
-    }
-
-    $processedCountry = $countryCode ?: $countryName;
-    $processed = $ip;
-    if ($isp !== null) {
-        $processed .= ' - ' . $isp;
-        if ($processedCountry !== null) {
-            $processed .= ', ' . $processedCountry;
-        }
-    } elseif ($processedCountry !== null) {
-        $processed .= ' - ' . $processedCountry;
     }
 
     $rawIspInfo = ['ip' => $ip];
@@ -1503,11 +1590,11 @@ function normalizeProviderResult($providerId, $data, $ip)
     }
     $rawIspInfo['source'] = $providerId;
 
-    return [
-        'processedString' => $processed,
+    $response = [
         'rawIspInfo' => $rawIspInfo,
         'location' => $location,
     ];
+    return rebuildIpInfoResponse($response, $ip);
 }
 
 function providerUrlFor($provider, $ip)
@@ -1551,10 +1638,7 @@ function mergeEarlierProviderLocation($providerLocation, $earlierLocation)
         array_key_exists('latitude', $earlierLocation) ||
         array_key_exists('longitude', $earlierLocation);
 
-    $providerCode = $providerLocation['countryCode'] ?? null;
-    $earlierCode = $earlierLocation['countryCode'] ?? null;
-    if (is_string($providerCode) && is_string($earlierCode) &&
-        strtoupper($providerCode) !== strtoupper($earlierCode)) {
+    if (!approximateLocationCountriesCompatible($providerLocation, $earlierLocation)) {
         if ($providerHasPlace) {
             return $providerLocation;
         }
@@ -1583,12 +1667,7 @@ function mergeEarlierProviderLocation($providerLocation, $earlierLocation)
 
     if (!$providerHasPlace && $earlierHasPlace) {
         $merged = $earlierLocation;
-        if (!array_key_exists('country', $merged) && array_key_exists('country', $providerLocation)) {
-            $merged['country'] = $providerLocation['country'];
-        }
-        if (!array_key_exists('countryCode', $merged) && array_key_exists('countryCode', $providerLocation)) {
-            $merged['countryCode'] = $providerLocation['countryCode'];
-        }
+        $merged = supplementLocationCountry($merged, $providerLocation);
         $merged['source'] = $earlierLocation['source'] ?? ($providerLocation['source'] ?? 'provider');
         $merged['approximate'] = true;
         return $merged;
@@ -1600,11 +1679,7 @@ function mergeEarlierProviderLocation($providerLocation, $earlierLocation)
             $merged[$key] = $earlierLocation[$key];
         }
     }
-    foreach (['country', 'countryCode'] as $key) {
-        if (!array_key_exists($key, $merged) && array_key_exists($key, $earlierLocation)) {
-            $merged[$key] = $earlierLocation[$key];
-        }
-    }
+    $merged = supplementLocationCountry($merged, $earlierLocation);
     $merged['approximate'] = true;
     return $merged;
 }
@@ -1643,23 +1718,22 @@ function mergeLocationOnlyProviderResponse($retainedResponse, $providerResponse)
         $response = $providerResponse;
     }
     $response['location'] = $mergedLocation;
-
-    $coordinates = normalizeIpInfoCoordinates($mergedLocation);
-    if (is_array($coordinates)) {
-        if (!isset($response['rawIspInfo']) ||
-            !is_array($response['rawIspInfo'])) {
-            $response['rawIspInfo'] = [];
-        }
-        $response['rawIspInfo']['loc'] =
-            $coordinates[0] . ',' . $coordinates[1];
-    }
-    return $response;
+    $ip = providerString(
+        is_array($response['rawIspInfo'] ?? null)
+            ? ($response['rawIspInfo']['ip'] ?? null)
+            : null
+    ) ?? '';
+    return rebuildIpInfoResponse($response, $ip);
 }
 
 function mergeProviderResponseWithLocal($localJson, $providerResponse)
 {
     if (!is_array($providerResponse)) {
-        return is_string($localJson) ? json_decode($localJson, true) : null;
+        $local = is_string($localJson) ? json_decode($localJson, true) : null;
+        $ip = is_array($local['rawIspInfo'] ?? null)
+            ? providerString($local['rawIspInfo']['ip'] ?? null)
+            : null;
+        return rebuildIpInfoResponse($local, $ip ?? '');
     }
     $local = is_string($localJson) ? json_decode($localJson, true) : null;
     if (!is_array($local)) {
@@ -1680,40 +1754,25 @@ function mergeProviderResponseWithLocal($localJson, $providerResponse)
     $providerLocation = is_array($providerResponse['location'] ?? null)
         ? $providerResponse['location']
         : null;
-    $location = mergeApproximateLocations($providerLocation, $localLocation);
+    $location = mergeEarlierProviderLocation($providerLocation, $localLocation);
 
     $localIsp = normalizeIspName($localRaw);
     $providerIsp = normalizeIspName($providerRaw);
-    $isp = $providerIsp ?: $localIsp;
-    $countryCode = is_array($location)
-        ? normalizeIpInfoCountryCode($location)
-        : null;
-    $countryName = is_array($location)
-        ? normalizeIpInfoCountryName($location)
-        : null;
     $ip = providerString($localRaw['ip'] ?? null) ??
         providerString($providerRaw['ip'] ?? null) ??
         '';
-
-    $processed = $ip;
-    $processedCountry = $countryCode ?: $countryName;
-    if ($isp !== null) {
-        $processed .= ' - ' . $isp;
-        if ($processedCountry !== null) {
-            $processed .= ', ' . $processedCountry;
-        }
-    } elseif ($processedCountry !== null) {
-        $processed .= ' - ' . $processedCountry;
+    if ($providerIsp === null && $localIsp !== null) {
+        $raw['org'] = $localIsp;
+        $raw['as_name'] = $localIsp;
     }
 
     $response = [
-        'processedString' => $processed,
         'rawIspInfo' => $raw,
     ];
     if ($location !== null) {
         $response['location'] = $location;
     }
-    return $response;
+    return rebuildIpInfoResponse($response, $ip);
 }
 
 function getIspInfoProviderFallback($ip)
@@ -1726,24 +1785,13 @@ function getIspInfoProviderFallback($ip)
     }
     $cached = getPositiveProviderCache($ip);
     if (is_array($cached)) {
-        return json_encode($cached);
+        return json_encode(finalizeIpInfoDistance($cached));
     }
     if (getNegativeProviderCache($ip)) {
         return null;
     }
 
     $localJson = getIspInfo_ipinfoOfflineDb($ip);
-    $local = is_string($localJson) ? json_decode($localJson, true) : null;
-    $localComplete = is_array($local) &&
-        isset($local['location']['city'], $local['location']['country']) &&
-        is_array(normalizeIpInfoCoordinates($local['location'])) &&
-        normalizeIspName(is_array($local['rawIspInfo'] ?? null) ? $local['rawIspInfo'] : null) !== null;
-    if ($localComplete) {
-        $local = finalizeIpInfoDistance($local);
-        setPositiveProviderCache($ip, $local);
-        return json_encode($local);
-    }
-
     $registry = loadIpProviderRegistry();
     $timeout = isset($registry['provider_timeout_seconds'])
         ? (float) $registry['provider_timeout_seconds']
@@ -1812,19 +1860,11 @@ function getIspInfoProviderFallback($ip)
                 $normalized['location'],
                 $locationOnlyProviderResponse['location']
             );
-            $coordinates = normalizeIpInfoCoordinates($normalized['location']);
-            if (is_array($coordinates)) {
-                $normalized['rawIspInfo']['loc'] =
-                    $coordinates[0] . ',' . $coordinates[1];
-            }
+            $normalized = rebuildIpInfoResponse($normalized, $ip);
         } elseif (is_array($locationOnlyProviderResponse['location'] ?? null) &&
             !is_array($normalized['location'] ?? null)) {
             $normalized['location'] = $locationOnlyProviderResponse['location'];
-            $coordinates = normalizeIpInfoCoordinates($normalized['location']);
-            if (is_array($coordinates)) {
-                $normalized['rawIspInfo']['loc'] =
-                    $coordinates[0] . ',' . $coordinates[1];
-            }
+            $normalized = rebuildIpInfoResponse($normalized, $ip);
         }
         $providerResponse = $normalized;
         break;
@@ -1862,6 +1902,11 @@ function getIspInfo_ipinfoOfflineDb($ip)
 {
     if (isIpInfoDisabled()) {
         return null;
+    }
+    if (isset($GLOBALS['getIP_offline_lookup']) &&
+        is_callable($GLOBALS['getIP_offline_lookup'])) {
+        $result = call_user_func($GLOBALS['getIP_offline_lookup'], $ip);
+        return is_string($result) ? $result : null;
     }
 
     $asnPath = getConfiguredIpInfoDbPath('IPINFO_ASN_DB', OFFLINE_IPINFO_DB_FILE);
@@ -1935,12 +1980,6 @@ function getIspInfo_ipinfoOfflineDb($ip)
         $location = normalizeApproximateLocation($asnData, 'ipinfo_mmdb');
     }
 
-    $countryCode = is_array($location)
-        ? normalizeIpInfoCountryCode($location)
-        : null;
-    $countryName = is_array($location)
-        ? normalizeIpInfoCountryName($location)
-        : null;
     if ($isp === null && $location === null) {
         return null;
     }
@@ -1949,38 +1988,13 @@ function getIspInfo_ipinfoOfflineDb($ip)
         $rawData['as_name'] = $isp;
     }
 
-    $processedString = $ip;
-    $processedCountry = $countryName ?: $countryCode;
-    if ($isp !== null) {
-        $processedString .= ' - ' . $isp;
-        if ($processedCountry !== null) {
-            $processedString .= ', ' . $processedCountry;
-        }
-    } elseif ($processedCountry !== null) {
-        $processedString .= ' - ' . $processedCountry;
-    } else {
-        $city = normalizeIpInfoCityName($rawData);
-        $region = normalizeIpInfoRegionName($rawData);
-        $place = [];
-        if ($city !== null) {
-            $place[] = $city;
-        }
-        if ($region !== null) {
-            $place[] = $region;
-        }
-        if (count($place) > 0) {
-            $processedString .= ' - ' . implode(', ', $place);
-        }
-    }
-
     $response = [
-        'processedString' => $processedString,
         'rawIspInfo' => sanitizeIpInfoRawIspInfo($rawData, 'offline_mmdb'),
     ];
     if ($location !== null) {
         $response['location'] = $location;
     }
-    return json_encode(finalizeIpInfoDistance($response));
+    return json_encode(rebuildIpInfoResponse($response, $ip));
 }
 
 function formatResponse_simple($ip, $ispName = null)
