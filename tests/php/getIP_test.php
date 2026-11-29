@@ -815,6 +815,159 @@ testGetIpInfo(
     && $rootPreferredRegistry['providers'][0]['enabled'] === false
 );
 
+$policyRegistryPath = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-policy-registry-'
+);
+$policyProvider = [
+    'id' => 'ipinfo',
+    'url_template' => 'https://policy-a.invalid/{ip}',
+    'normalizer' => 'ipinfo',
+    'api_key_env' => 'IPINFO_APIKEY',
+    'enabled' => true,
+];
+$policySecondaryProvider = [
+    'id' => 'policy-secondary',
+    'url_template' => 'https://policy-secondary.invalid/{ip}',
+    'normalizer' => 'ipwhois',
+    'enabled' => false,
+];
+$policyRegistries = [
+    [
+        'provider_timeout_seconds' => 0.2,
+        'max_attempts' => 2,
+        'positive_cache_ttl_seconds' => 60,
+        'negative_cache_ttl_seconds' => 60,
+        'cooldown_seconds' => 60,
+        'providers' => [$policyProvider, $policySecondaryProvider],
+    ],
+    [
+        'provider_timeout_seconds' => 0.2,
+        'max_attempts' => 2,
+        'positive_cache_ttl_seconds' => 60,
+        'negative_cache_ttl_seconds' => 60,
+        'cooldown_seconds' => 60,
+        'providers' => [
+            array_replace($policyProvider, [
+                'url_template' => 'https://policy-b.invalid/{ip}',
+            ]),
+            $policySecondaryProvider,
+        ],
+    ],
+    [
+        'provider_timeout_seconds' => 0.2,
+        'max_attempts' => 2,
+        'positive_cache_ttl_seconds' => 60,
+        'negative_cache_ttl_seconds' => 60,
+        'cooldown_seconds' => 60,
+        'providers' => [
+            $policySecondaryProvider,
+            array_replace($policyProvider, [
+                'url_template' => 'https://policy-b.invalid/{ip}',
+            ]),
+        ],
+    ],
+    [
+        'provider_timeout_seconds' => 0.2,
+        'max_attempts' => 2,
+        'positive_cache_ttl_seconds' => 60,
+        'negative_cache_ttl_seconds' => 60,
+        'cooldown_seconds' => 60,
+        'providers' => [
+            array_replace($policySecondaryProvider, ['enabled' => true]),
+            array_replace($policyProvider, [
+                'url_template' => 'https://policy-b.invalid/{ip}',
+            ]),
+        ],
+    ],
+];
+putenv('IP_PROVIDER_REGISTRY_FILE=' . $policyRegistryPath);
+putenv('IPINFO_APIKEY=');
+$populatePolicyCaches = function () use ($providerResult) {
+    setPositiveProviderCache('203.0.113.50', $providerResult);
+    setNegativeProviderCache('198.51.100.50');
+    setProviderCooldown('ipinfo');
+};
+$assertPolicyCachesInvalid = function ($name) {
+    testGetIpInfo(
+        $name,
+        getPositiveProviderCache('203.0.113.50') === null
+        && !getNegativeProviderCache('198.51.100.50')
+        && !isProviderCoolingDown('ipinfo')
+    );
+};
+$policyTransitions = [
+    'provider URL change invalidates every cache section',
+    'provider order change invalidates every cache section',
+    'provider enablement change invalidates every cache section',
+];
+foreach ($policyTransitions as $index => $transitionName) {
+    file_put_contents(
+        $policyRegistryPath,
+        json_encode($policyRegistries[$index])
+    );
+    @unlink(IP_PROVIDER_CACHE_FILE);
+    $populatePolicyCaches();
+    file_put_contents(
+        $policyRegistryPath,
+        json_encode($policyRegistries[$index + 1])
+    );
+    $assertPolicyCachesInvalid($transitionName);
+}
+
+$offlinePolicyFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-offline-policy-'
+);
+$otherOfflinePolicyFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-offline-policy-other-'
+);
+file_put_contents($offlinePolicyFile, 'a');
+file_put_contents($otherOfflinePolicyFile, 'a');
+putenv('IPINFO_ASN_DB=' . $offlinePolicyFile);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$populatePolicyCaches();
+putenv('IPINFO_ASN_DB=' . $otherOfflinePolicyFile);
+$assertPolicyCachesInvalid(
+    'offline database path change invalidates every cache section'
+);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$populatePolicyCaches();
+file_put_contents($otherOfflinePolicyFile, 'changed-size');
+clearstatcache(true, $otherOfflinePolicyFile);
+$assertPolicyCachesInvalid(
+    'offline database file state change invalidates every cache section'
+);
+
+putenv('IPINFO_APIKEY=');
+@unlink(IP_PROVIDER_CACHE_FILE);
+$populatePolicyCaches();
+putenv('IPINFO_APIKEY=policy-secret');
+testGetIpInfo(
+    'API key change invalidates every cache section',
+    getPositiveProviderCache('203.0.113.50') === null
+    && !getNegativeProviderCache('198.51.100.50')
+    && !isProviderCoolingDown('ipinfo')
+);
+@unlink(IP_PROVIDER_CACHE_FILE);
+$populatePolicyCaches();
+$policyCacheJson = file_get_contents(IP_PROVIDER_CACHE_FILE);
+testGetIpInfo(
+    'provider cache policy never stores API-key material',
+    is_string($policyCacheJson)
+    && strpos($policyCacheJson, 'policy-secret') === false
+    && strpos($policyCacheJson, '"policy":') !== false
+);
+
+putenv('IPINFO_APIKEY=');
+putenv('IPINFO_ASN_DB=');
+putenv('IP_PROVIDER_REGISTRY_FILE=');
+@unlink($offlinePolicyFile);
+@unlink($otherOfflinePolicyFile);
+@unlink($policyRegistryPath);
+@unlink(IP_PROVIDER_CACHE_FILE);
+
 $providerRegistryTestFile = tempnam(
     sys_get_temp_dir(),
     'librespeed-provider-registry-test-'
@@ -1028,12 +1181,25 @@ testGetIpInfo(
 $serverLocationBackup = file_exists(SERVER_LOCATION_CACHE_FILE)
     ? file_get_contents(SERVER_LOCATION_CACHE_FILE)
     : null;
+file_put_contents($providerRegistryTestFile, json_encode([
+    'provider_timeout_seconds' => 0.37,
+    'max_attempts' => 1,
+    'positive_cache_ttl_seconds' => 60,
+    'negative_cache_ttl_seconds' => 60,
+    'cooldown_seconds' => 60,
+    'providers' => [$ipinfoProvider],
+]));
 @unlink(SERVER_LOCATION_CACHE_FILE);
 @unlink(IP_PROVIDER_CACHE_FILE);
 $_GET['distance'] = 'km';
 $serverLocationLookups = 0;
-$GLOBALS['getIP_http_get'] = function () use (&$serverLocationLookups) {
+$serverLocationTimeout = null;
+$GLOBALS['getIP_http_get'] = function ($url, $timeoutSeconds) use (
+    &$serverLocationLookups,
+    &$serverLocationTimeout
+) {
     $serverLocationLookups++;
+    $serverLocationTimeout = $timeoutSeconds;
     return json_encode(['loc' => '39.7684,-86.1580']);
 };
 $distanceFallbackResponse = json_decode(
@@ -1044,6 +1210,7 @@ testGetIpInfo(
     'provider fallback finalizes distance with one server lookup',
     is_array($distanceFallbackResponse)
     && $serverLocationLookups === 1
+    && abs($serverLocationTimeout - 0.37) < 0.0001
     && preg_match(
         '/\([^)]+ km\)$/',
         $distanceFallbackResponse['processedString']
@@ -1062,12 +1229,7 @@ putenv('IP_PROVIDER_REGISTRY_FILE=');
 @unlink($providerRegistryTestFile);
 @unlink(IP_PROVIDER_CACHE_FILE);
 
-@file_put_contents(
-    SERVER_LOCATION_CACHE_FILE,
-    "<?php\n\n\$serverLoc = '39.7684,-86.1580';\n"
-);
-$_GET['distance'] = 'km';
-$distanceResponse = finalizeIpInfoDistance([
+$distanceOnlyResponse = [
     'processedString' => '128.94.2.134 - Example Networks, GB',
     'rawIspInfo' => ['source' => 'offline_mmdb'],
     'location' => [
@@ -1079,13 +1241,61 @@ $distanceResponse = finalizeIpInfoDistance([
         'approximate' => true,
         'source' => 'offline_mmdb',
     ],
-]);
+];
+@unlink(SERVER_LOCATION_CACHE_FILE);
+$_GET['distance'] = 'km';
+$blockedServerLocationLookups = 0;
+$GLOBALS['getIP_http_get'] = function () use (&$blockedServerLocationLookups) {
+    $blockedServerLocationLookups++;
+    return json_encode(['loc' => '39.7684,-86.1580']);
+};
+$zeroProviderRegistry = ['provider_timeout_seconds' => 0.37, 'providers' => []];
+$disabledIpinfoRegistry = [
+    'provider_timeout_seconds' => 0.37,
+    'providers' => [[
+        'id' => 'ipinfo',
+        'url_template' => 'https://ipinfo.io/{ip}/json',
+        'normalizer' => 'ipinfo',
+        'enabled' => false,
+    ]],
+];
+$zeroProviderDistance = finalizeIpInfoDistance(
+    $distanceOnlyResponse,
+    $zeroProviderRegistry
+);
+$disabledIpinfoDistance = finalizeIpInfoDistance(
+    $distanceOnlyResponse,
+    $disabledIpinfoRegistry
+);
 testGetIpInfo(
-    'complete MMDB-style response receives distance finalization',
+    'distance lookup is omitted without an enabled IPinfo provider',
+    $blockedServerLocationLookups === 0
+    && !preg_match(
+        '/\([^)]+ km\)$/',
+        $zeroProviderDistance['processedString']
+    )
+    && !preg_match(
+        '/\([^)]+ km\)$/',
+        $disabledIpinfoDistance['processedString']
+    )
+);
+
+@file_put_contents(
+    SERVER_LOCATION_CACHE_FILE,
+    "<?php\n\n\$serverLoc = '39.7684,-86.1580';\n"
+);
+$distanceResponse = finalizeIpInfoDistance(
+    $distanceOnlyResponse,
+    $zeroProviderRegistry
+);
+testGetIpInfo(
+    'cached server location is reused without an enabled provider',
     is_string($distanceResponse['processedString'])
     && preg_match('/\([^)]+ km\)$/', $distanceResponse['processedString']) === 1
+    && $blockedServerLocationLookups === 0
 );
 unset($_GET['distance']);
+unset($GLOBALS['getIP_http_get']);
 if ($serverLocationBackup !== null) {
     file_put_contents(SERVER_LOCATION_CACHE_FILE, $serverLocationBackup);
 } else {

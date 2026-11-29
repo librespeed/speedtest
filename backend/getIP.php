@@ -119,6 +119,27 @@ function getConfiguredIpInfoDbPath($environmentName, $defaultPath)
     return resolveIpInfoDbPath(is_string($configured) && $configured !== '' ? $configured : $defaultPath);
 }
 
+function getEffectiveIpInfoOfflineDbPaths()
+{
+    $asnPath = getConfiguredIpInfoDbPath('IPINFO_ASN_DB', OFFLINE_IPINFO_DB_FILE);
+    $countryPath = getConfiguredIpInfoDbPath('IPINFO_COUNTRY_DB', $asnPath);
+    $cityPath = getIpInfoEnvironmentValue('IPINFO_CITY_DB');
+    if (!is_string($cityPath) || trim($cityPath) === '') {
+        $cityPath = getIpInfoEnvironmentValue('IPINFO_CITY_MMDB');
+    }
+    if (!is_string($cityPath) || trim($cityPath) === '') {
+        $cityPath = getIpInfoEnvironmentValue('MAXMIND_CITY_DB');
+    }
+    $cityPath = is_string($cityPath) && trim($cityPath) !== ''
+        ? resolveIpInfoDbPath($cityPath)
+        : null;
+    return [
+        'asn' => $asnPath,
+        'country' => $countryPath,
+        'city' => $cityPath,
+    ];
+}
+
 function normalizeIpInfoText($value)
 {
     if (is_string($value) || is_numeric($value)) {
@@ -731,14 +752,21 @@ function rebuildIpInfoResponse($response, $ip)
     return $response;
 }
 
-function ipInfoHttpGet($url)
+function ipInfoHttpGet($url, $timeoutSeconds = 1.5)
 {
     if (isset($GLOBALS['getIP_http_get']) && is_callable($GLOBALS['getIP_http_get'])) {
-        $result = call_user_func($GLOBALS['getIP_http_get'], $url);
+        $result = call_user_func(
+            $GLOBALS['getIP_http_get'],
+            $url,
+            max(0.1, (float) $timeoutSeconds)
+        );
         return is_string($result) ? $result : null;
     }
     $context = stream_context_create([
-        'http' => ['timeout' => 5, 'ignore_errors' => true],
+        'http' => [
+            'timeout' => max(0.1, (float) $timeoutSeconds),
+            'ignore_errors' => true,
+        ],
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
     ]);
     $json = @file_get_contents($url, false, $context);
@@ -752,6 +780,40 @@ function buildIpInfoServerUrl($apiKey = '')
         $url .= '?token=' . rawurlencode($apiKey);
     }
     return $url;
+}
+
+function getEnabledIpInfoProvider($registry)
+{
+    if (!is_array($registry) || !is_array($registry['providers'] ?? null)) {
+        return null;
+    }
+    foreach ($registry['providers'] as $provider) {
+        if (is_array($provider) &&
+            ($provider['id'] ?? '') === 'ipinfo' &&
+            ($provider['enabled'] ?? false) === true) {
+            return $provider;
+        }
+    }
+    return null;
+}
+
+function getIpInfoProviderTimeout($registry)
+{
+    return is_array($registry) && isset($registry['provider_timeout_seconds'])
+        ? max(0.1, (float) $registry['provider_timeout_seconds'])
+        : 1.5;
+}
+
+function getIpInfoProviderApiKey($provider)
+{
+    $apiKeyEnv = is_array($provider)
+        ? ($provider['api_key_env'] ?? 'IPINFO_APIKEY')
+        : 'IPINFO_APIKEY';
+    $apiKey = getIpInfoEnvironmentValue($apiKeyEnv);
+    if (is_string($apiKey) && trim($apiKey) !== '') {
+        return trim($apiKey);
+    }
+    return getIpInfoApiKey();
 }
 
 function calculateIpInfoDistance($clientLoc, $serverLoc, $unit)
@@ -784,9 +846,10 @@ function calculateIpInfoDistance($clientLoc, $serverLoc, $unit)
     return $distance . ' km';
 }
 
-function finalizeIpInfoDistance($response)
+function finalizeIpInfoDistance($response, $registry = null)
 {
-    if (!is_array($response) ||
+    if (isIpInfoDisabled() ||
+        !is_array($response) ||
         !isset($_GET['distance']) ||
         !in_array($_GET['distance'], ['mi', 'km'], true) ||
         !is_array($response['location'] ?? null)) {
@@ -796,7 +859,8 @@ function finalizeIpInfoDistance($response)
     if (!is_array($coordinates)) {
         return $response;
     }
-    $serverLoc = getIpInfoServerLoc(getIpInfoApiKey());
+    $registry = is_array($registry) ? $registry : loadIpProviderRegistry();
+    $serverLoc = getIpInfoServerLoc(null, $registry);
     if (!is_string($serverLoc)) {
         return $response;
     }
@@ -818,7 +882,7 @@ function finalizeIpInfoDistance($response)
     return $response;
 }
 
-function getIpInfoServerLoc($apiKey)
+function getIpInfoServerLoc($apiKey = null, $registry = null)
 {
     $serverLoc = null;
     if (file_exists(SERVER_LOCATION_CACHE_FILE) && is_readable(SERVER_LOCATION_CACHE_FILE)) {
@@ -831,7 +895,18 @@ function getIpInfoServerLoc($apiKey)
     if (is_string($serverLoc) && parseIpInfoLocationString($serverLoc) !== null) {
         return $serverLoc;
     }
-    $json = ipInfoHttpGet(buildIpInfoServerUrl($apiKey));
+    $registry = is_array($registry) ? $registry : loadIpProviderRegistry();
+    $provider = getEnabledIpInfoProvider($registry);
+    if (!is_array($provider) || isIpInfoDisabled()) {
+        return null;
+    }
+    $apiKey = is_string($apiKey)
+        ? trim($apiKey)
+        : getIpInfoProviderApiKey($provider);
+    $json = ipInfoHttpGet(
+        buildIpInfoServerUrl($apiKey),
+        getIpInfoProviderTimeout($registry)
+    );
     if (!is_string($json)) {
         return null;
     }
@@ -1065,13 +1140,25 @@ function providerCacheKey($ip)
     return hash('sha256', $ip);
 }
 
-function getPositiveProviderCache($ip)
+function providerCacheEntryMatchesPolicy($entry, $policy)
 {
+    return is_array($entry) &&
+        is_string($entry['policy'] ?? null) &&
+        is_string($policy) &&
+        hash_equals($entry['policy'], $policy);
+}
+
+function getPositiveProviderCache($ip, $policy = null)
+{
+    $policy = is_string($policy)
+        ? $policy
+        : getIpInfoCachePolicyFingerprint();
     $cache = readIpProviderCache();
     $key = providerCacheKey($ip);
     $entry = $cache['positive'][$key] ?? null;
     if (!is_array($entry) || !isset($entry['expires'], $entry['response']) ||
-        (int) $entry['expires'] <= time()) {
+        (int) $entry['expires'] <= time() ||
+        !providerCacheEntryMatchesPolicy($entry, $policy)) {
         return null;
     }
     $response = is_array($entry['response']) ? $entry['response'] : null;
@@ -1105,10 +1192,13 @@ function modifyIpProviderCache($callback)
     return $written;
 }
 
-function setPositiveProviderCache($ip, $response)
+function setPositiveProviderCache($ip, $response, $policy = null, $registry = null)
 {
+    $registry = is_array($registry) ? $registry : loadIpProviderRegistry();
+    $policy = is_string($policy)
+        ? $policy
+        : getIpInfoCachePolicyFingerprint($registry);
     $ttl = 21600;
-    $registry = loadIpProviderRegistry();
     if (is_array($registry) && isset($registry['positive_cache_ttl_seconds'])) {
         $ttl = max(1, (int) $registry['positive_cache_ttl_seconds']);
     }
@@ -1118,55 +1208,72 @@ function setPositiveProviderCache($ip, $response)
     if (!is_array($cachedResponse)) {
         return false;
     }
-    return modifyIpProviderCache(function (&$cache) use ($ttl, $ip, $cachedResponse) {
+    return modifyIpProviderCache(function (&$cache) use ($ttl, $ip, $cachedResponse, $policy) {
         $cache['positive'][providerCacheKey($ip)] = [
             'expires' => time() + $ttl,
+            'policy' => $policy,
             'response' => $cachedResponse,
         ];
     });
 }
 
-function getNegativeProviderCache($ip)
+function getNegativeProviderCache($ip, $policy = null)
 {
+    $policy = is_string($policy)
+        ? $policy
+        : getIpInfoCachePolicyFingerprint();
     $cache = readIpProviderCache();
     $key = providerCacheKey($ip);
     $entry = $cache['negative'][$key] ?? null;
     return is_array($entry) && isset($entry['expires']) &&
-        (int) $entry['expires'] > time();
+        (int) $entry['expires'] > time() &&
+        providerCacheEntryMatchesPolicy($entry, $policy);
 }
 
-function setNegativeProviderCache($ip)
+function setNegativeProviderCache($ip, $policy = null, $registry = null)
 {
+    $registry = is_array($registry) ? $registry : loadIpProviderRegistry();
+    $policy = is_string($policy)
+        ? $policy
+        : getIpInfoCachePolicyFingerprint($registry);
     $ttl = 300;
-    $registry = loadIpProviderRegistry();
     if (is_array($registry) && isset($registry['negative_cache_ttl_seconds'])) {
         $ttl = max(1, (int) $registry['negative_cache_ttl_seconds']);
     }
-    return modifyIpProviderCache(function (&$cache) use ($ttl, $ip) {
+    return modifyIpProviderCache(function (&$cache) use ($ttl, $ip, $policy) {
         $cache['negative'][providerCacheKey($ip)] = [
             'expires' => time() + $ttl,
+            'policy' => $policy,
         ];
     });
 }
 
-function isProviderCoolingDown($providerId)
+function isProviderCoolingDown($providerId, $policy = null)
 {
+    $policy = is_string($policy)
+        ? $policy
+        : getIpInfoCachePolicyFingerprint();
     $cache = readIpProviderCache();
     $entry = $cache['cooldowns'][$providerId] ?? null;
     return is_array($entry) && isset($entry['expires']) &&
-        (int) $entry['expires'] > time();
+        (int) $entry['expires'] > time() &&
+        providerCacheEntryMatchesPolicy($entry, $policy);
 }
 
-function setProviderCooldown($providerId)
+function setProviderCooldown($providerId, $policy = null, $registry = null)
 {
+    $registry = is_array($registry) ? $registry : loadIpProviderRegistry();
+    $policy = is_string($policy)
+        ? $policy
+        : getIpInfoCachePolicyFingerprint($registry);
     $ttl = 900;
-    $registry = loadIpProviderRegistry();
     if (is_array($registry) && isset($registry['cooldown_seconds'])) {
         $ttl = max(1, (int) $registry['cooldown_seconds']);
     }
-    return modifyIpProviderCache(function (&$cache) use ($ttl, $providerId) {
+    return modifyIpProviderCache(function (&$cache) use ($ttl, $providerId, $policy) {
         $cache['cooldowns'][$providerId] = [
             'expires' => time() + $ttl,
+            'policy' => $policy,
         ];
     });
 }
@@ -1285,6 +1392,55 @@ function loadIpProviderRegistry()
         return getBuiltInIpProviderRegistry();
     }
     return $registry;
+}
+
+function getIpInfoPolicyFileState($path)
+{
+    if (!is_string($path) || $path === '') {
+        return ['path' => $path, 'exists' => false];
+    }
+    clearstatcache(true, $path);
+    $stat = @stat($path);
+    if (!is_array($stat)) {
+        return ['path' => $path, 'exists' => false];
+    }
+    return [
+        'path' => $path,
+        'exists' => true,
+        'readable' => is_file($path) && is_readable($path),
+        'mode' => $stat['mode'] ?? null,
+        'size' => $stat['size'] ?? null,
+        'mtime' => $stat['mtime'] ?? null,
+        'ctime' => $stat['ctime'] ?? null,
+        'device' => $stat['dev'] ?? null,
+        'inode' => $stat['ino'] ?? null,
+    ];
+}
+
+function getIpInfoCachePolicyFingerprint($registry = null)
+{
+    $registry = is_array($registry) ? $registry : loadIpProviderRegistry();
+    $ipinfoProvider = getEnabledIpInfoProvider($registry);
+    $apiKey = is_array($ipinfoProvider)
+        ? getIpInfoProviderApiKey($ipinfoProvider)
+        : '';
+    $offlinePaths = getEffectiveIpInfoOfflineDbPaths();
+    $policy = [
+        'version' => 1,
+        'registry' => $registry,
+        'offline' => [
+            'asn' => getIpInfoPolicyFileState($offlinePaths['asn'] ?? null),
+            'country' => getIpInfoPolicyFileState($offlinePaths['country'] ?? null),
+            'city' => getIpInfoPolicyFileState($offlinePaths['city'] ?? null),
+        ],
+        'ipinfoDisabled' => isIpInfoDisabled(),
+        'apiKeyHash' => $apiKey !== '' ? hash('sha256', $apiKey) : null,
+    ];
+    $encoded = json_encode($policy, JSON_UNESCAPED_SLASHES);
+    return hash(
+        'sha256',
+        is_string($encoded) ? $encoded : serialize($policy)
+    );
 }
 
 function providerHttpGet($url, $timeoutSeconds)
@@ -1624,13 +1780,7 @@ function providerUrlFor($provider, $ip)
     }
     $url = str_replace('{ip}', rawurlencode($ip), $urlTemplate);
     if (($provider['id'] ?? '') === 'ipinfo') {
-        $apiKeyEnv = $provider['api_key_env'] ?? 'IPINFO_APIKEY';
-        $apiKey = getIpInfoEnvironmentValue($apiKeyEnv);
-        if (!is_string($apiKey) || trim($apiKey) === '') {
-            $apiKey = getIpInfoApiKey();
-        } else {
-            $apiKey = trim($apiKey);
-        }
+        $apiKey = getIpInfoProviderApiKey($provider);
         if ($apiKey !== '') {
             $url .= (strpos($url, '?') === false ? '?' : '&') .
                 'token=' . rawurlencode($apiKey);
@@ -1802,19 +1952,18 @@ function getIspInfoProviderFallback($ip)
     if (!isPublicIpAddress($ip)) {
         return null;
     }
-    $cached = getPositiveProviderCache($ip);
+    $registry = loadIpProviderRegistry();
+    $policy = getIpInfoCachePolicyFingerprint($registry);
+    $cached = getPositiveProviderCache($ip, $policy);
     if (is_array($cached)) {
-        return json_encode(finalizeIpInfoDistance($cached));
+        return json_encode(finalizeIpInfoDistance($cached, $registry));
     }
-    if (getNegativeProviderCache($ip)) {
+    if (getNegativeProviderCache($ip, $policy)) {
         return null;
     }
 
     $localJson = getIspInfo_ipinfoOfflineDb($ip);
-    $registry = loadIpProviderRegistry();
-    $timeout = isset($registry['provider_timeout_seconds'])
-        ? (float) $registry['provider_timeout_seconds']
-        : 1.5;
+    $timeout = getIpInfoProviderTimeout($registry);
     $maxAttempts = isset($registry['max_attempts'])
         ? max(1, min(8, (int) $registry['max_attempts']))
         : 8;
@@ -1830,23 +1979,23 @@ function getIspInfoProviderFallback($ip)
             continue;
         }
         $providerId = $provider['id'] ?? '';
-        if ($providerId === '' || isProviderCoolingDown($providerId)) {
+        if ($providerId === '' || isProviderCoolingDown($providerId, $policy)) {
             continue;
         }
         $attempted++;
         $url = providerUrlFor($provider, $ip);
         if (!is_string($url)) {
-            setProviderCooldown($providerId);
+            setProviderCooldown($providerId, $policy, $registry);
             continue;
         }
         $json = providerHttpGet($url, $timeout);
         if (!is_string($json)) {
-            setProviderCooldown($providerId);
+            setProviderCooldown($providerId, $policy, $registry);
             continue;
         }
         $data = json_decode($json, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
-            setProviderCooldown($providerId);
+            setProviderCooldown($providerId, $policy, $registry);
             continue;
         }
         $normalized = normalizeProviderResult(
@@ -1856,7 +2005,7 @@ function getIspInfoProviderFallback($ip)
         );
         if (!is_array($normalized)) {
             if (isProviderServiceFailure($data)) {
-                setProviderCooldown($providerId);
+                setProviderCooldown($providerId, $policy, $registry);
             }
             continue;
         }
@@ -1892,11 +2041,11 @@ function getIspInfoProviderFallback($ip)
     $selectedProviderResponse = $providerResponse ?: $locationOnlyProviderResponse;
     $response = mergeProviderResponseWithLocal($localJson, $selectedProviderResponse);
     if (is_array($response)) {
-        $response = finalizeIpInfoDistance($response);
-        setPositiveProviderCache($ip, $response);
+        $response = finalizeIpInfoDistance($response, $registry);
+        setPositiveProviderCache($ip, $response, $policy, $registry);
         return json_encode($response);
     }
-    setNegativeProviderCache($ip);
+    setNegativeProviderCache($ip, $policy, $registry);
     return null;
 }
 
@@ -1928,16 +2077,10 @@ function getIspInfo_ipinfoOfflineDb($ip)
         return is_string($result) ? $result : null;
     }
 
-    $asnPath = getConfiguredIpInfoDbPath('IPINFO_ASN_DB', OFFLINE_IPINFO_DB_FILE);
-    $countryPath = getConfiguredIpInfoDbPath('IPINFO_COUNTRY_DB', $asnPath);
-    $cityPath = getIpInfoEnvironmentValue('IPINFO_CITY_DB');
-    if (!is_string($cityPath) || trim($cityPath) === '') {
-        $cityPath = getIpInfoEnvironmentValue('IPINFO_CITY_MMDB');
-    }
-    if (!is_string($cityPath) || trim($cityPath) === '') {
-        $cityPath = getIpInfoEnvironmentValue('MAXMIND_CITY_DB');
-    }
-    $cityPath = is_string($cityPath) && trim($cityPath) !== '' ? resolveIpInfoDbPath($cityPath) : null;
+    $offlinePaths = getEffectiveIpInfoOfflineDbPaths();
+    $asnPath = $offlinePaths['asn'];
+    $countryPath = $offlinePaths['country'];
+    $cityPath = $offlinePaths['city'];
 
     $rawData = [];
     $asnData = readIpInfoMmdb($ip, $asnPath);
