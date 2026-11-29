@@ -1395,6 +1395,78 @@ testGetIpInfo(
     && strpos($redactedTelemetryLog, '128.94.2.134') === false
 );
 
+$fullTelemetryIpPayload = json_encode([
+    'processedString' => '128.94.2.134 - Example Networks, US',
+    'rawIspInfo' => [
+        'ip' => '128.94.2.134',
+        'hostname' => 'edge.example.test',
+        'city' => 'Indianapolis',
+        'region' => 'Indiana',
+        'country' => 'US',
+        'country_name' => 'United States',
+        'country_code' => 'US',
+        'loc' => '39.7684,-86.1580',
+        'postal' => '46204',
+        'timezone' => 'America/Indiana/Indianapolis',
+        'org' => 'AS00001 Example Networks',
+        'as_name' => 'Example Networks',
+        'source' => 'ipinfo',
+    ],
+    'location' => [
+        'city' => 'Indianapolis',
+        'region' => 'Indiana',
+        'country' => 'United States',
+        'countryName' => 'United States',
+        'countryCode' => 'US',
+        'latitude' => 39.7684,
+        'longitude' => -86.1580,
+        'postal' => '46204',
+        'timezone' => 'America/Indiana/Indianapolis',
+        'approximate' => true,
+        'source' => 'ipinfo',
+    ],
+]);
+$fullTelemetryLog =
+    '1731234567890: IP: ' . $fullTelemetryIpPayload . ', took 42ms' . "\n" .
+    '1731234567891: dlTest: 100.00 Mbps, took 123ms' . "\n" .
+    'unrelated 198.51.100.55 diagnostic retained';
+$redactedFullTelemetryLog = redactTelemetryLog($fullTelemetryLog);
+$redactedLogJson = null;
+if (preg_match(
+    '/^([0-9]+: IP: )(\{.*\})(, took 42ms)$/m',
+    $redactedFullTelemetryLog,
+    $redactedLogMatch
+) === 1) {
+    $redactedLogJson = json_decode($redactedLogMatch[2], true);
+}
+testGetIpInfo(
+    'telemetry log JSON entry is structurally redacted',
+    is_array($redactedLogJson)
+    && $redactedLogMatch[1] === '1731234567890: IP: '
+    && $redactedLogMatch[3] === ', took 42ms'
+    && $redactedLogJson['processedString'] ===
+        '0.0.0.0 - Example Networks'
+    && !isset($redactedLogJson['location'])
+    && is_array($redactedLogJson['rawIspInfo'])
+    && !isset($redactedLogJson['rawIspInfo']['ip'])
+    && !isset($redactedLogJson['rawIspInfo']['hostname'])
+    && !isset($redactedLogJson['rawIspInfo']['city'])
+    && !isset($redactedLogJson['rawIspInfo']['region'])
+    && !isset($redactedLogJson['rawIspInfo']['country'])
+    && !isset($redactedLogJson['rawIspInfo']['country_name'])
+    && !isset($redactedLogJson['rawIspInfo']['loc'])
+    && !isset($redactedLogJson['rawIspInfo']['postal'])
+    && !isset($redactedLogJson['rawIspInfo']['timezone'])
+    && strpos($redactedFullTelemetryLog, 'dlTest: 100.00 Mbps, took 123ms') !== false
+    && strpos($redactedFullTelemetryLog, 'unrelated 0.0.0.0 diagnostic retained') !== false
+    && strpos($redactedFullTelemetryLog, '128.94.2.134') === false
+    && strpos($redactedFullTelemetryLog, 'edge.example.test') === false
+    && strpos($redactedFullTelemetryLog, 'Indianapolis') === false
+    && strpos($redactedFullTelemetryLog, 'countryName') === false
+    && strpos($redactedFullTelemetryLog, '46204') === false
+    && strpos($redactedFullTelemetryLog, 'America/Indiana/Indianapolis') === false
+);
+
 if ($originalKeyFile !== null) {
     file_put_contents($keyFile, $originalKeyFile);
     if ($originalKeyFileMode !== null) {

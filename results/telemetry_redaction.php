@@ -15,6 +15,30 @@ function redactTelemetryText($text)
     return is_string($text) ? $text : '';
 }
 
+function redactTelemetryLog($log)
+{
+    if (!is_string($log)) {
+        return $log;
+    }
+
+    $redacted = preg_replace_callback(
+        '/^([^\r\n]*:\s*IP:\s*)(\{.*\})(,\s*took\s*[0-9]+ms)(\r?)$/m',
+        function ($matches) {
+            $decoded = json_decode($matches[2], true);
+            if (!is_array($decoded)) {
+                return $matches[0];
+            }
+            $redactedJson = redactTelemetryIspInfo($matches[2]);
+            return $matches[1] . $redactedJson . $matches[3] . $matches[4];
+        },
+        $log
+    );
+    if (!is_string($redacted)) {
+        $redacted = $log;
+    }
+    return redactTelemetryText($redacted);
+}
+
 function redactTelemetryIspInfo($ispinfo)
 {
     $decoded = json_decode($ispinfo, true);
