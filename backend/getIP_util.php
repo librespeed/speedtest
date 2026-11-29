@@ -167,12 +167,61 @@ function getTrustedProxyNetworks()
     return array_values(array_filter(array_map('trim', explode(',', $value))));
 }
 
-function isTrustedProxyIp($ip)
+function isTrustedProxyIp($ip, $networks = null)
 {
-    foreach (getTrustedProxyNetworks() as $network) {
+    $networks = is_array($networks) ? $networks : getTrustedProxyNetworks();
+    foreach ($networks as $network) {
         if (isIpInCidr($ip, $network)) {
             return true;
         }
+    }
+    return false;
+}
+
+function isImplicitTrustedProxyIp($ip)
+{
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        return false;
+    }
+    foreach (
+        [
+            '10.0.0.0/8',
+            '100.64.0.0/10',
+            '127.0.0.0/8',
+            '169.254.0.0/16',
+            '172.16.0.0/12',
+            '192.168.0.0/16',
+            '::1/128',
+            'fc00::/7',
+            'fe80::/10',
+            'fec0::/10',
+        ] as $network
+    ) {
+        if (isIpInCidr($ip, $network)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function getForwardedClientIp($value, $trustedNetworks)
+{
+    if (!is_string($value) || trim($value) === '') {
+        return false;
+    }
+
+    $tokens = array_reverse(explode(',', $value));
+    foreach ($tokens as $token) {
+        $candidate = normalizeCandidateIp($token);
+        if ($candidate === false) {
+            continue;
+        }
+        $trusted = is_array($trustedNetworks) &&
+            isTrustedProxyIp($candidate, $trustedNetworks);
+        if ($trusted) {
+            continue;
+        }
+        return $candidate;
     }
     return false;
 }
@@ -188,32 +237,38 @@ function getClientIp()
     }
     $remote = preg_replace('/^::ffff:/', '', $remote);
 
-    // Forwarding headers are accepted only when the immediate peer is an
-    // explicitly trusted proxy. This prevents clients from selecting provider
-    // lookup targets or consuming provider quota with arbitrary X-Forwarded-*.
-    if (!isTrustedProxyIp($remote)) {
+    $trustedNetworks = getTrustedProxyNetworks();
+    $explicitTrust = count($trustedNetworks) > 0;
+    $trustedPeer = $explicitTrust
+        ? isTrustedProxyIp($remote, $trustedNetworks)
+        : isImplicitTrustedProxyIp($remote);
+    if (!$trustedPeer) {
         return preg_replace('/^::ffff:/', '', $remote);
     }
 
-    if (!empty($_SERVER['HTTP_CF_CONNECTING_IPV6'])) {
-        $ip = normalizeCandidateIp($_SERVER['HTTP_CF_CONNECTING_IPV6'], FILTER_FLAG_IPV6);
-        if ($ip !== false) {
-            return preg_replace('/^::ffff:/', '', $ip);
-        }
-    }
-    // Other forwarding / proxy headers — accept any valid IP.
-    foreach (['HTTP_CLIENT_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR'] as $header) {
-        if (!empty($_SERVER[$header])) {
-            $ip = normalizeCandidateIp($_SERVER[$header]);
+    if ($explicitTrust) {
+        if (!empty($_SERVER['HTTP_CF_CONNECTING_IPV6'])) {
+            $ip = normalizeCandidateIp($_SERVER['HTTP_CF_CONNECTING_IPV6'], FILTER_FLAG_IPV6);
             if ($ip !== false) {
                 return preg_replace('/^::ffff:/', '', $ip);
             }
         }
+        foreach (['HTTP_CLIENT_IP', 'HTTP_X_REAL_IP'] as $header) {
+            if (!empty($_SERVER[$header])) {
+                $ip = normalizeCandidateIp($_SERVER[$header]);
+                if ($ip !== false) {
+                    return preg_replace('/^::ffff:/', '', $ip);
+                }
+            }
+        }
     }
-    // Fallback: REMOTE_ADDR is set by the web server and is always a single IP.
-    $ip = normalizeCandidateIp($_SERVER['REMOTE_ADDR'] ?? '');
+
+    $ip = getForwardedClientIp(
+        $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',
+        $explicitTrust ? $trustedNetworks : null
+    );
     if ($ip !== false) {
         return preg_replace('/^::ffff:/', '', $ip);
     }
-    return $_SERVER['REMOTE_ADDR'] ?? '';
+    return $remote;
 }
