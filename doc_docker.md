@@ -75,9 +75,16 @@ Here's a list of additional environment variables available in this mode:
   * mssql - not supported in docker image yet (feel free to open a PR with that, has to be done in `entrypoint.sh`)
 * __`PASSWORD`__: Password to access the stats page. If not set, stats page will not allow accesses.
 * __`GDPR_EMAIL`__: Email address displayed in the privacy policy for data deletion requests. If not set, the default placeholder text will be shown. This should be set to comply with GDPR requirements when running in production. Must be specified when telemetry is enabled. Note: the old `EMAIL` environment variable is still accepted as a fallback but is deprecated — please migrate to `GDPR_EMAIL`.
-* __`DISABLE_IPINFO`__: If set to `true`, ISP info and distance will not be fetched from either [ipinfo.io](https://ipinfo.io) or the offline database. Default: value: `false`
-* __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement)
-* __`DISTANCE`__: When `DISABLE_IPINFO` is set to false, this specifies how the distance from the server is measured. Can be either `km` for kilometers, `mi` for miles, or an empty string to disable distance measurement. Requires an [ipinfo.io](https://ipinfo.io) API key. Default value: `km`
+* __`DISABLE_IPINFO`__: If set to `true`, ISP info, approximate location, and distance will not be fetched from either [ipinfo.io](https://ipinfo.io) or the offline database. Default value: `false`
+* __`IPINFO_APIKEY`__: Optional API key for [ipinfo.io](https://ipinfo.io). Without a key, the unauthenticated IPinfo endpoint is used for basic ISP/location metadata. The key is retained for full API and distance support.
+* __`DISTANCE`__: When `DISABLE_IPINFO` is set to false, this specifies how the distance from the server is measured. Can be either `km` for kilometers, `mi` for miles, or an empty string to disable distance measurement. Default value: `km`
+* __`IPINFO_ASN_DB`__: Optional path to an offline ASN MMDB. Default: `backend/country_asn.mmdb`.
+* __`IPINFO_COUNTRY_DB`__: Optional path to an offline country MMDB. Default: the configured ASN database.
+* __`IPINFO_CITY_DB`__: Optional path to a compatible IPinfo or MaxMind city MMDB for approximate city, region, country, and coordinates.
+* __`IP_PROVIDER_REGISTRY_FILE`__: Optional explicit path to a provider registry. The path must be readable JSON with a `providers` array. If an explicitly configured path is missing, unreadable, malformed, or lacks that array, all external providers are disabled rather than falling back to bundled or built-in providers. With no explicit setting, the runtime uses the deployment root, backend copy, or built-in fallback in that order.
+Provider positive, negative, and cooldown caches are invalidated when effective provider settings, offline database paths/file state, or the relevant API-key hash changes. Distance lookup contacts IPinfo only when the effective registry enables its `ipinfo` provider and uses the registry timeout; a cached server coordinate can still be reused, otherwise distance is omitted. If a reliable POSIX effective UID is unavailable, cache path construction and cache reads/writes are disabled.
+For a customized `ipinfo` client `url_template`, set an approved HTTPS `server_location_url` if uncached distance coordinates are required; otherwise distance is omitted without an HTTP request. The configured provider token is appended to that server endpoint. The canonical `https://ipinfo.io/{ip}/json` template retains the legacy IPinfo server-location endpoint.
+* __`TRUSTED_PROXIES`__: Optional comma-separated proxy IP/CIDR networks (for example `10.0.0.0/8,192.168.0.0/16`); `TRUSTED_PROXY_IPS` is an accepted alias. `X-Forwarded-For` is parsed from right to left. When neither setting is set, immediate private, loopback, link-local, or CGNAT peers retain legacy X-Forwarded-For compatibility, while public or otherwise untrusted direct peers use `REMOTE_ADDR`. `Client-IP`, `X-Real-IP`, and `CF-Connecting-IPv6` require an explicit matching trusted-proxy entry. Proxies must overwrite or remove client-supplied copies of forwarding headers.
 * __`WEBPORT`__: Allows choosing a custom port for the included web server. Default value: `8080`. Note that you will have to expose it through docker with the -p argument. This is not the port where the service is exposed outside docker!
 
 If telemetry is enabled, a stats page will be available at `http://your.server/results/stats.php`, but a password must be specified.
@@ -108,7 +115,7 @@ The following backend files can be accessed on port 80: `garbage.php`, `empty.ph
 
 Here's a list of additional environment variables available in this mode:
 
-* __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement). If no API key is provided, the offline database will be used instead.
+* __`IPINFO_APIKEY`__: Optional API key for [ipinfo.io](https://ipinfo.io). If no API key is provided, the unauthenticated IPinfo endpoint is attempted first and the offline MMDB is used as fallback.
 
 #### Example Backend mode
 
