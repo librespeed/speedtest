@@ -13,6 +13,24 @@ function testGetIpInfo($name, $condition)
     }
 }
 
+function restoreGetIpTestFile($path, $existed, $contents, $mode)
+{
+    if (!is_string($path) || $path === '') {
+        return;
+    }
+    if (!$existed) {
+        @unlink($path);
+        return;
+    }
+    if (!is_string($contents)) {
+        return;
+    }
+    @file_put_contents($path, $contents);
+    if (is_int($mode)) {
+        @chmod($path, $mode);
+    }
+}
+
 $keyFile = dirname(__DIR__, 2) . '/backend/getIP_ipInfo_apikey.php';
 $originalKeyFile = file_exists($keyFile) ? file_get_contents($keyFile) : null;
 $originalKeyFileMode = file_exists($keyFile) ? (fileperms($keyFile) & 0777) : null;
@@ -20,6 +38,22 @@ $providerCacheFile = IP_PROVIDER_CACHE_FILE;
 $providerCacheAvailable = is_string($providerCacheFile) && $providerCacheFile !== '';
 $originalProviderCache = $providerCacheAvailable && is_file($providerCacheFile)
     ? file_get_contents($providerCacheFile)
+    : null;
+$providerRegistryFixtureFile = IP_PROVIDER_REGISTRY_FILE;
+$originalProviderRegistryExists = is_file($providerRegistryFixtureFile);
+$originalProviderRegistry = $originalProviderRegistryExists
+    ? file_get_contents($providerRegistryFixtureFile)
+    : null;
+$originalProviderRegistryMode = $originalProviderRegistryExists
+    ? (fileperms($providerRegistryFixtureFile) & 0777)
+    : null;
+$serverLocationFixtureFile = SERVER_LOCATION_CACHE_FILE;
+$originalServerLocationExists = is_file($serverLocationFixtureFile);
+$originalServerLocation = $originalServerLocationExists
+    ? file_get_contents($serverLocationFixtureFile)
+    : null;
+$originalServerLocationMode = $originalServerLocationExists
+    ? (fileperms($serverLocationFixtureFile) & 0777)
     : null;
 $clearProviderCache = function () use ($providerCacheAvailable, $providerCacheFile) {
     if ($providerCacheAvailable) {
@@ -34,7 +68,15 @@ $restoreGetIpTestState = function () use (
     $originalKeyFileMode,
     $providerCacheAvailable,
     $providerCacheFile,
-    $originalProviderCache
+    $originalProviderCache,
+    $providerRegistryFixtureFile,
+    $originalProviderRegistryExists,
+    $originalProviderRegistry,
+    $originalProviderRegistryMode,
+    $serverLocationFixtureFile,
+    $originalServerLocationExists,
+    $originalServerLocation,
+    $originalServerLocationMode
 ) {
     if ($testStateRestored) {
         return;
@@ -59,6 +101,18 @@ $restoreGetIpTestState = function () use (
             }
         }
     }
+    restoreGetIpTestFile(
+        $providerRegistryFixtureFile,
+        $originalProviderRegistryExists,
+        $originalProviderRegistry,
+        $originalProviderRegistryMode
+    );
+    restoreGetIpTestFile(
+        $serverLocationFixtureFile,
+        $originalServerLocationExists,
+        $originalServerLocation,
+        $originalServerLocationMode
+    );
     $testStateRestored = true;
 };
 register_shutdown_function($restoreGetIpTestState);
@@ -853,24 +907,31 @@ chmod($unreadableRegistryPath, 0600);
 putenv('IP_PROVIDER_REGISTRY_FILE=');
 $clearProviderCache();
 
-$rootRegistryFile = IP_PROVIDER_REGISTRY_FILE;
-$originalRootRegistry = file_get_contents($rootRegistryFile);
-$rootRegistryWritten = file_put_contents(
-    $rootRegistryFile,
+$automaticRegistryMissing = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-missing-automatic-registry-'
+);
+@unlink($automaticRegistryMissing);
+$automaticRegistryFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-automatic-registry-'
+);
+$automaticRegistryWritten = file_put_contents(
+    $automaticRegistryFile,
     json_encode([
         'provider_timeout_seconds' => 3.25,
         'max_attempts' => 1,
         'providers' => [
             [
-                'id' => 'root-first',
-                'name' => 'Root First',
+                'id' => 'automatic-first',
+                'name' => 'Automatic First',
                 'url_template' => 'https://root-first.invalid/{ip}',
                 'normalizer' => 'ipinfo',
                 'enabled' => false,
             ],
             [
-                'id' => 'root-second',
-                'name' => 'Root Second',
+                'id' => 'automatic-second',
+                'name' => 'Automatic Second',
                 'url_template' => 'https://root-second.invalid/{ip}',
                 'normalizer' => 'ipwhois',
                 'enabled' => true,
@@ -878,17 +939,68 @@ $rootRegistryWritten = file_put_contents(
         ],
     ])
 ) !== false;
-$rootPreferredRegistry = loadIpProviderRegistry();
-file_put_contents($rootRegistryFile, $originalRootRegistry);
+$automaticPreferredRegistry = loadIpProviderRegistry([
+    $automaticRegistryMissing,
+    $automaticRegistryFile,
+]);
 testGetIpInfo(
-    'deployment root provider registry precedes bundled backend copy',
-    $rootRegistryWritten
-    && is_array($rootPreferredRegistry)
-    && $rootPreferredRegistry['provider_timeout_seconds'] === 3.25
-    && $rootPreferredRegistry['max_attempts'] === 1
-    && $rootPreferredRegistry['providers'][0]['id'] === 'root-first'
-    && $rootPreferredRegistry['providers'][0]['enabled'] === false
+    'automatic registry skips a missing candidate and uses the next file',
+    $automaticRegistryWritten
+    && is_array($automaticPreferredRegistry)
+    && $automaticPreferredRegistry['provider_timeout_seconds'] === 3.25
+    && $automaticPreferredRegistry['max_attempts'] === 1
+    && $automaticPreferredRegistry['providers'][0]['id'] ===
+        'automatic-first'
+    && $automaticPreferredRegistry['providers'][0]['enabled'] === false
 );
+@unlink($automaticRegistryFile);
+
+$missingOriginalRegistryTest = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-missing-original-registry-'
+);
+@unlink($missingOriginalRegistryTest);
+file_put_contents($missingOriginalRegistryTest, '{}');
+restoreGetIpTestFile(
+    $missingOriginalRegistryTest,
+    false,
+    null,
+    null
+);
+testGetIpInfo(
+    'missing original provider registry restores to absent, not empty',
+    !file_exists($missingOriginalRegistryTest)
+);
+
+$serverLocationRestoreTest = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-server-location-restore-'
+);
+$serverLocationOriginalContents =
+    "<?php\n\n\$serverLoc = '39.7684,-86.1580';\n";
+file_put_contents(
+    $serverLocationRestoreTest,
+    $serverLocationOriginalContents
+);
+chmod($serverLocationRestoreTest, 0640);
+file_put_contents(
+    $serverLocationRestoreTest,
+    "<?php\n\n\$serverLoc = '0,0';\n"
+);
+chmod($serverLocationRestoreTest, 0600);
+restoreGetIpTestFile(
+    $serverLocationRestoreTest,
+    true,
+    $serverLocationOriginalContents,
+    0640
+);
+testGetIpInfo(
+    'server-location fixture content and mode restore correctly',
+    file_get_contents($serverLocationRestoreTest) ===
+        $serverLocationOriginalContents
+    && (fileperms($serverLocationRestoreTest) & 0777) === 0640
+);
+@unlink($serverLocationRestoreTest);
 
 $validRegistryProvider = [
     'id' => 'validator',
@@ -908,6 +1020,14 @@ $validRegistry = [
 testGetIpInfo(
     'valid provider registry passes shared validation',
     is_array(validateIpProviderRegistry($validRegistry))
+    && is_array(validateIpProviderRegistry(array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['server_location_url' =>
+                'https://validator.invalid/server-location']
+        )]]
+    )))
 );
 $invalidProviderRegistries = [
     'provider id array' => array_replace(
@@ -943,6 +1063,22 @@ $invalidProviderRegistries = [
         ['providers' => [array_replace(
             $validRegistryProvider,
             ['url_template' => 'https://validator.invalid/{ip} now']
+        )]]
+    ),
+    'non-HTTPS server location URL' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['server_location_url' =>
+                'http://validator.invalid/server-location']
+        )]]
+    ),
+    'server location URL whitespace' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['server_location_url' =>
+                'https://validator.invalid/server location']
         )]]
     ),
     'duplicate provider IDs' => array_replace(
@@ -995,8 +1131,16 @@ foreach ($invalidProviderRegistries as $name => $invalidRegistry) {
     );
 }
 
+$invalidAutomaticRegistryFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-invalid-automatic-registry-'
+);
+$invalidAutomaticFallbackFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-valid-after-invalid-registry-'
+);
 $invalidAutomaticRegistryWritten = file_put_contents(
-    $rootRegistryFile,
+    $invalidAutomaticRegistryFile,
     json_encode(array_replace($validRegistry, [
         'providers' => [array_replace(
             $validRegistryProvider,
@@ -1004,6 +1148,14 @@ $invalidAutomaticRegistryWritten = file_put_contents(
         )],
     ]))
 ) !== false;
+file_put_contents(
+    $invalidAutomaticFallbackFile,
+    json_encode($validRegistry)
+);
+$automaticRegistryCandidates = [
+    $invalidAutomaticRegistryFile,
+    $invalidAutomaticFallbackFile,
+];
 $automaticRegistryHttpCalls = 0;
 $GLOBALS['getIP_provider_http_get'] = function () use (&$automaticRegistryHttpCalls) {
     $automaticRegistryHttpCalls++;
@@ -1030,14 +1182,21 @@ $GLOBALS['getIP_offline_lookup'] = function () {
     ]);
 };
 $clearProviderCache();
-$invalidAutomaticRegistry = loadIpProviderRegistry();
+$invalidAutomaticRegistry = loadIpProviderRegistry(
+    $automaticRegistryCandidates
+);
 $invalidAutomaticFallback = json_decode(
-    getIspInfoProviderFallback('128.94.4.10'),
+    getIspInfoProviderFallback(
+        '128.94.4.10',
+        null,
+        $automaticRegistryCandidates
+    ),
     true
 );
-file_put_contents($rootRegistryFile, $originalRootRegistry);
 unset($GLOBALS['getIP_provider_http_get'], $GLOBALS['getIP_offline_lookup']);
 $clearProviderCache();
+@unlink($invalidAutomaticRegistryFile);
+@unlink($invalidAutomaticFallbackFile);
 testGetIpInfo(
     'invalid automatic registry fails closed while retaining offline fallback',
     $invalidAutomaticRegistryWritten
@@ -1430,9 +1589,11 @@ testGetIpInfo(
     && $completeLocalFallback['rawIspInfo']['org'] === 'Offline Networks'
 );
 
-$serverLocationBackup = file_exists(SERVER_LOCATION_CACHE_FILE)
-    ? file_get_contents(SERVER_LOCATION_CACHE_FILE)
-    : null;
+$serverLocationTestFile = tempnam(
+    sys_get_temp_dir(),
+    'librespeed-server-location-'
+);
+@unlink($serverLocationTestFile);
 file_put_contents($providerRegistryTestFile, json_encode([
     'provider_timeout_seconds' => 0.37,
     'max_attempts' => 1,
@@ -1441,21 +1602,26 @@ file_put_contents($providerRegistryTestFile, json_encode([
     'cooldown_seconds' => 60,
     'providers' => [$ipinfoProvider],
 ]));
-@unlink(SERVER_LOCATION_CACHE_FILE);
 $clearProviderCache();
 $_GET['distance'] = 'km';
 $serverLocationLookups = 0;
 $serverLocationTimeout = null;
+$serverLocationUrl = null;
 $GLOBALS['getIP_http_get'] = function ($url, $timeoutSeconds) use (
     &$serverLocationLookups,
-    &$serverLocationTimeout
+    &$serverLocationTimeout,
+    &$serverLocationUrl
 ) {
     $serverLocationLookups++;
     $serverLocationTimeout = $timeoutSeconds;
+    $serverLocationUrl = $url;
     return json_encode(['loc' => '39.7684,-86.1580']);
 };
 $distanceFallbackResponse = json_decode(
-    getIspInfoProviderFallback('128.94.2.141'),
+    getIspInfoProviderFallback(
+        '128.94.2.141',
+        $serverLocationTestFile
+    ),
     true
 );
 testGetIpInfo(
@@ -1463,6 +1629,7 @@ testGetIpInfo(
     is_array($distanceFallbackResponse)
     && $serverLocationLookups === 1
     && abs($serverLocationTimeout - 0.37) < 0.0001
+    && $serverLocationUrl === 'https://ipinfo.io/json'
     && preg_match(
         '/\([^)]+ km\)$/',
         $distanceFallbackResponse['processedString']
@@ -1470,11 +1637,6 @@ testGetIpInfo(
 );
 unset($_GET['distance'], $GLOBALS['getIP_http_get']);
 unset($GLOBALS['getIP_offline_lookup']);
-if ($serverLocationBackup !== null) {
-    file_put_contents(SERVER_LOCATION_CACHE_FILE, $serverLocationBackup);
-} else {
-    @unlink(SERVER_LOCATION_CACHE_FILE);
-}
 
 unset($GLOBALS['getIP_provider_http_get']);
 putenv('IP_PROVIDER_REGISTRY_FILE=');
@@ -1494,7 +1656,7 @@ $distanceOnlyResponse = [
         'source' => 'offline_mmdb',
     ],
 ];
-@unlink(SERVER_LOCATION_CACHE_FILE);
+@unlink($serverLocationTestFile);
 $_GET['distance'] = 'km';
 $blockedServerLocationLookups = 0;
 $GLOBALS['getIP_http_get'] = function () use (&$blockedServerLocationLookups) {
@@ -1514,11 +1676,13 @@ $disabledIpinfoRegistry = [
 ];
 $zeroProviderDistance = finalizeIpInfoDistance(
     $distanceOnlyResponse,
-    $zeroProviderRegistry
+    $zeroProviderRegistry,
+    $serverLocationTestFile
 );
 $disabledIpinfoDistance = finalizeIpInfoDistance(
     $distanceOnlyResponse,
-    $disabledIpinfoRegistry
+    $disabledIpinfoRegistry,
+    $serverLocationTestFile
 );
 testGetIpInfo(
     'distance lookup is omitted without an enabled IPinfo provider',
@@ -1534,12 +1698,13 @@ testGetIpInfo(
 );
 
 @file_put_contents(
-    SERVER_LOCATION_CACHE_FILE,
+    $serverLocationTestFile,
     "<?php\n\n\$serverLoc = '39.7684,-86.1580';\n"
 );
 $distanceResponse = finalizeIpInfoDistance(
     $distanceOnlyResponse,
-    $zeroProviderRegistry
+    $zeroProviderRegistry,
+    $serverLocationTestFile
 );
 testGetIpInfo(
     'cached server location is reused without an enabled provider',
@@ -1547,13 +1712,77 @@ testGetIpInfo(
     && preg_match('/\([^)]+ km\)$/', $distanceResponse['processedString']) === 1
     && $blockedServerLocationLookups === 0
 );
-unset($_GET['distance']);
-unset($GLOBALS['getIP_http_get']);
-if ($serverLocationBackup !== null) {
-    file_put_contents(SERVER_LOCATION_CACHE_FILE, $serverLocationBackup);
-} else {
-    @unlink(SERVER_LOCATION_CACHE_FILE);
-}
+
+@unlink($serverLocationTestFile);
+$customServerLocationUrl = null;
+$customServerLocationTimeout = null;
+$GLOBALS['getIP_http_get'] = function ($url, $timeoutSeconds) use (
+    &$customServerLocationUrl,
+    &$customServerLocationTimeout
+) {
+    $customServerLocationUrl = $url;
+    $customServerLocationTimeout = $timeoutSeconds;
+    return json_encode(['loc' => '39.7684,-86.1580']);
+};
+putenv('IPINFO_APIKEY=custom-server-secret');
+$customServerRegistry = [
+    'provider_timeout_seconds' => 0.61,
+    'providers' => [[
+        'id' => 'ipinfo',
+        'name' => 'Custom IPinfo',
+        'url_template' => 'https://client.example.test/{ip}',
+        'server_location_url' =>
+            'https://server.example.test/location?format=json',
+        'normalizer' => 'ipinfo',
+        'api_key_env' => 'IPINFO_APIKEY',
+        'enabled' => true,
+    ]],
+];
+$customServerDistance = finalizeIpInfoDistance(
+    $distanceOnlyResponse,
+    $customServerRegistry,
+    $serverLocationTestFile
+);
+testGetIpInfo(
+    'custom approved IPinfo server endpoint receives token and timeout',
+    is_array(validateIpProviderRegistry($customServerRegistry))
+    && is_string($customServerDistance['processedString'])
+    && preg_match(
+        '/\([^)]+ km\)$/',
+        $customServerDistance['processedString']
+    ) === 1
+    && $customServerLocationUrl ===
+        'https://server.example.test/location?format=json' .
+        '&token=custom-server-secret'
+    && abs($customServerLocationTimeout - 0.61) < 0.0001
+);
+
+@unlink($serverLocationTestFile);
+$customWithoutEndpointCalls = 0;
+$GLOBALS['getIP_http_get'] = function () use (&$customWithoutEndpointCalls) {
+    $customWithoutEndpointCalls++;
+    return json_encode(['loc' => '39.7684,-86.1580']);
+};
+$customWithoutEndpointRegistry = $customServerRegistry;
+unset(
+    $customWithoutEndpointRegistry['providers'][0]['server_location_url']
+);
+$customWithoutEndpointDistance = finalizeIpInfoDistance(
+    $distanceOnlyResponse,
+    $customWithoutEndpointRegistry,
+    $serverLocationTestFile
+);
+testGetIpInfo(
+    'custom IPinfo URL without approved server endpoint omits distance',
+    $customWithoutEndpointCalls === 0
+    && !preg_match(
+        '/\([^)]+ km\)$/',
+        $customWithoutEndpointDistance['processedString']
+    )
+);
+unset($_GET['distance'], $GLOBALS['getIP_http_get']);
+putenv('IPINFO_APIKEY=');
+@unlink($serverLocationTestFile);
 
 if ($providerCacheAvailable) {
 $clearProviderCache();

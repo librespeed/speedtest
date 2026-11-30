@@ -117,6 +117,12 @@ or structurally invalid explicit registry disables all external providers; it
 does not silently fall back to bundled or built-in provider lists. Without an
 explicit setting, the runtime may use the deployment root registry, the
 bundled backend registry, or the built-in fallback in that order.
+An `ipinfo` entry with the canonical `https://ipinfo.io/{ip}/json` template may
+use IPinfo's legacy server-location endpoint. A customized client lookup URL
+must provide an approved HTTPS `server_location_url` for uncached distance
+coordinates; otherwise distance is omitted without another HTTP request. The
+configured provider token is appended to an approved server endpoint in the
+same way as the client endpoint.
 
 Set `TRUSTED_PROXIES` (or its accepted alias, `TRUSTED_PROXY_IPS`) to a
 comma-separated list of trusted proxy IP/CIDR networks. `X-Forwarded-For` is
