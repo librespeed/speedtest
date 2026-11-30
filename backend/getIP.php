@@ -8,27 +8,40 @@
 
 error_reporting(0);
 
+function getIpProviderCacheOwnerId()
+{
+    if (!function_exists('posix_geteuid')) {
+        return null;
+    }
+    $owner = @posix_geteuid();
+    return is_int($owner) && $owner >= 0 ? $owner : null;
+}
+
+function getIpProviderCacheDirectoryForOwner($owner)
+{
+    if (!is_int($owner) || $owner < 0) {
+        return '';
+    }
+    return rtrim(sys_get_temp_dir(), '/\\') . '/librespeed-ip-provider-cache-' .
+        hash('sha256', __DIR__ . ':' . $owner);
+}
+
 define('API_KEY_FILE', __DIR__ . '/getIP_ipInfo_apikey.php');
 define('SERVER_LOCATION_CACHE_FILE', __DIR__ . '/getIP_serverLocation.php');
 define('OFFLINE_IPINFO_DB_FILE', __DIR__ . '/country_asn.mmdb');
 define('IP_PROVIDER_REGISTRY_FILE', __DIR__ . '/../ip-providers.json');
-$ipProviderCacheOwner = function_exists('posix_geteuid')
-    ? posix_geteuid()
-    : (function_exists('getmyuid') ? getmyuid() : 'unknown');
-define(
-    'IP_PROVIDER_CACHE_DIR',
-    rtrim(sys_get_temp_dir(), '/\\') . '/librespeed-ip-provider-cache-' .
-        hash('sha256', __DIR__ . ':' . $ipProviderCacheOwner)
-);
+$ipProviderCacheOwner = getIpProviderCacheOwnerId();
+$ipProviderCacheDirectory = getIpProviderCacheDirectoryForOwner($ipProviderCacheOwner);
+define('IP_PROVIDER_CACHE_DIR', $ipProviderCacheDirectory);
 define(
     'IP_PROVIDER_CACHE_FILE',
-    IP_PROVIDER_CACHE_DIR . '/cache.json'
+    $ipProviderCacheDirectory !== '' ? $ipProviderCacheDirectory . '/cache.json' : ''
 );
 define(
     'IP_PROVIDER_CACHE_LOCK_FILE',
-    IP_PROVIDER_CACHE_DIR . '/lock'
+    $ipProviderCacheDirectory !== '' ? $ipProviderCacheDirectory . '/lock' : ''
 );
-unset($ipProviderCacheOwner);
+unset($ipProviderCacheOwner, $ipProviderCacheDirectory);
 
 require_once __DIR__ . '/getIP_util.php';
 
@@ -951,17 +964,6 @@ function readIpProviderJson($path)
     return is_array($data) ? $data : null;
 }
 
-function getIpProviderCacheOwnerId()
-{
-    if (function_exists('posix_geteuid')) {
-        return posix_geteuid();
-    }
-    if (function_exists('getmyuid')) {
-        return getmyuid();
-    }
-    return null;
-}
-
 function isIpProviderCacheOwner($stat, $owner)
 {
     return is_array($stat) &&
@@ -972,6 +974,9 @@ function isIpProviderCacheOwner($stat, $owner)
 
 function isSecureIpProviderCachePath($path, $directory, $mode)
 {
+    if (!is_string($path) || $path === '') {
+        return false;
+    }
     $stat = @lstat($path);
     if (!is_array($stat) || is_link($path)) {
         return false;
@@ -988,6 +993,9 @@ function isSecureIpProviderCachePath($path, $directory, $mode)
 
 function ensureIpProviderCacheDirectory()
 {
+    if (IP_PROVIDER_CACHE_DIR === '') {
+        return false;
+    }
     if (@lstat(IP_PROVIDER_CACHE_DIR) !== false) {
         return isSecureIpProviderCachePath(IP_PROVIDER_CACHE_DIR, true, 0700);
     }
@@ -1362,36 +1370,145 @@ function getBuiltInIpProviderRegistry()
     ];
 }
 
+function validateIpProviderRegistry($registry)
+{
+    if (!is_array($registry) || !isset($registry['providers']) ||
+        !is_array($registry['providers']) ||
+        array_values($registry['providers']) !== $registry['providers']) {
+        return null;
+    }
+
+    if (array_key_exists('provider_timeout_seconds', $registry)) {
+        $timeout = $registry['provider_timeout_seconds'];
+        if (!is_numeric($timeout) ||
+            !is_finite((float) $timeout) ||
+            (float) $timeout < 0.1 ||
+            (float) $timeout > 10.0) {
+            return null;
+        }
+    }
+    if (array_key_exists('max_attempts', $registry) &&
+        (!is_int($registry['max_attempts']) ||
+         $registry['max_attempts'] < 1 ||
+         $registry['max_attempts'] > 8)) {
+        return null;
+    }
+    foreach (
+        [
+            'positive_cache_ttl_seconds',
+            'negative_cache_ttl_seconds',
+            'cooldown_seconds',
+        ] as $setting
+    ) {
+        if (array_key_exists($setting, $registry) &&
+            (!is_int($registry[$setting]) || $registry[$setting] < 1)) {
+            return null;
+        }
+    }
+
+    $providerIds = [];
+    foreach ($registry['providers'] as $provider) {
+        if (!is_array($provider)) {
+            return null;
+        }
+        foreach (['id', 'name', 'url_template', 'normalizer'] as $field) {
+            if (!isset($provider[$field]) ||
+                !is_string($provider[$field]) ||
+                trim($provider[$field]) === '') {
+                return null;
+            }
+        }
+        if (!isset($providerIds[$provider['id']])) {
+            $providerIds[$provider['id']] = true;
+        } else {
+            return null;
+        }
+        if (!isset($provider['enabled']) || !is_bool($provider['enabled'])) {
+            return null;
+        }
+        if (array_key_exists('api_key_env', $provider) &&
+            (!is_string($provider['api_key_env']) ||
+             trim($provider['api_key_env']) === '')) {
+            return null;
+        }
+
+        $urlTemplate = $provider['url_template'];
+        $url = @parse_url($urlTemplate);
+        if (preg_match('/\s/', $urlTemplate) === 1 ||
+            strpos($urlTemplate, '{ip}') === false ||
+            !is_array($url) ||
+            strtolower($url['scheme'] ?? '') !== 'https' ||
+            trim($url['host'] ?? '') === '') {
+            return null;
+        }
+    }
+    return $registry;
+}
+
+function getEmptyIpProviderRegistry()
+{
+    $registry = getBuiltInIpProviderRegistry();
+    $registry['providers'] = [];
+    return validateIpProviderRegistry($registry) ?? [
+        'provider_timeout_seconds' => 1.5,
+        'max_attempts' => 8,
+        'positive_cache_ttl_seconds' => 21600,
+        'negative_cache_ttl_seconds' => 300,
+        'cooldown_seconds' => 900,
+        'providers' => [],
+    ];
+}
+
+function readIpProviderRegistryFile($path)
+{
+    if (!is_string($path) || $path === '' || !is_file($path) ||
+        !is_readable($path)) {
+        return null;
+    }
+    $stat = @stat($path);
+    if (!is_array($stat) || (($stat['mode'] & 0444) === 0)) {
+        return null;
+    }
+    $json = @file_get_contents($path);
+    if (!is_string($json)) {
+        return null;
+    }
+    $shape = json_decode($json);
+    if (!is_object($shape) ||
+        !property_exists($shape, 'providers') ||
+        !is_array($shape->providers)) {
+        return null;
+    }
+    foreach ($shape->providers as $provider) {
+        if (!is_object($provider)) {
+            return null;
+        }
+    }
+    return validateIpProviderRegistry(json_decode($json, true));
+}
+
 function loadIpProviderRegistry()
 {
     $configured = getIpInfoEnvironmentValue('IP_PROVIDER_REGISTRY_FILE');
     if (is_string($configured) && $configured !== '') {
-        $registry = readIpProviderJson(resolveIpInfoDbPath($configured));
-        if (!is_array($registry) || !isset($registry['providers']) ||
-            !is_array($registry['providers'])) {
-            $registry = getBuiltInIpProviderRegistry();
-            $registry['providers'] = [];
-        }
-        return $registry;
+        $registry = readIpProviderRegistryFile(resolveIpInfoDbPath($configured));
+        return is_array($registry) ? $registry : getEmptyIpProviderRegistry();
     }
 
-    $registry = null;
     $candidates = [];
     $candidates[] = IP_PROVIDER_REGISTRY_FILE;
     $candidates[] = __DIR__ . '/ip-providers.json';
     $candidates[] = '/speedtest/ip-providers.json';
     $candidates = array_unique(array_filter($candidates));
     foreach ($candidates as $candidate) {
-        $registry = readIpProviderJson($candidate);
-        if (is_array($registry)) {
-            break;
+        if (!file_exists($candidate)) {
+            continue;
         }
+        $registry = readIpProviderRegistryFile($candidate);
+        return is_array($registry) ? $registry : getEmptyIpProviderRegistry();
     }
-    if (!is_array($registry) || !isset($registry['providers']) ||
-        !is_array($registry['providers'])) {
-        return getBuiltInIpProviderRegistry();
-    }
-    return $registry;
+    return validateIpProviderRegistry(getBuiltInIpProviderRegistry()) ??
+        getEmptyIpProviderRegistry();
 }
 
 function getIpInfoPolicyFileState($path)

@@ -107,7 +107,9 @@ configuration/file state, and relevant API-key hash, so policy changes
 invalidate earlier entries without storing secrets. Distance lookup requests
 use the registry timeout and only contact IPinfo when that registry has an
 enabled `ipinfo` provider; a cached server coordinate may still be reused,
-otherwise distance is omitted.
+otherwise distance is omitted. The cache is used only when the runtime can
+determine a reliable POSIX effective UID; on systems without that identity,
+cache path construction and cache reads/writes are disabled.
 
 When `IP_PROVIDER_REGISTRY_FILE` is explicitly configured, that path must be
 readable JSON containing a `providers` array. A missing, unreadable, malformed,
