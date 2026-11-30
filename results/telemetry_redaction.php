@@ -15,6 +15,11 @@ function redactTelemetryText($text)
     return is_string($text) ? $text : '';
 }
 
+function getSafeTelemetryIspInfoPayload()
+{
+    return '{"processedString":"0.0.0.0","rawIspInfo":""}';
+}
+
 function findTelemetryLogJsonEnd($log, $start)
 {
     $length = strlen($log);
@@ -61,7 +66,7 @@ function redactTelemetryLog($log)
         return $log;
     }
 
-    $safePayload = '{"processedString":"0.0.0.0","rawIspInfo":""}';
+    $safePayload = getSafeTelemetryIspInfoPayload();
     $redacted = '';
     $cursor = 0;
     $length = strlen($log);
@@ -123,7 +128,7 @@ function redactTelemetryIspInfo($ispinfo)
 {
     $decoded = json_decode($ispinfo, true);
     if (!is_array($decoded)) {
-        return $ispinfo;
+        return getSafeTelemetryIspInfoPayload();
     }
 
     foreach (
@@ -187,7 +192,7 @@ function redactTelemetryIspInfo($ispinfo)
         }
 
         $decoded['rawIspInfo'] = count($kept) > 0 ? $kept : '';
-    } elseif (isset($decoded['rawIspInfo']) && !is_string($decoded['rawIspInfo'])) {
+    } elseif (array_key_exists('rawIspInfo', $decoded)) {
         $decoded['rawIspInfo'] = '';
     }
 
