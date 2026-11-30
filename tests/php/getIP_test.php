@@ -16,11 +16,53 @@ function testGetIpInfo($name, $condition)
 $keyFile = dirname(__DIR__, 2) . '/backend/getIP_ipInfo_apikey.php';
 $originalKeyFile = file_exists($keyFile) ? file_get_contents($keyFile) : null;
 $originalKeyFileMode = file_exists($keyFile) ? (fileperms($keyFile) & 0777) : null;
-@unlink($keyFile);
 $providerCacheFile = IP_PROVIDER_CACHE_FILE;
-$originalProviderCache = file_exists($providerCacheFile)
+$providerCacheAvailable = is_string($providerCacheFile) && $providerCacheFile !== '';
+$originalProviderCache = $providerCacheAvailable && is_file($providerCacheFile)
     ? file_get_contents($providerCacheFile)
     : null;
+$clearProviderCache = function () use ($providerCacheAvailable, $providerCacheFile) {
+    if ($providerCacheAvailable) {
+        @unlink($providerCacheFile);
+    }
+};
+$testStateRestored = false;
+$restoreGetIpTestState = function () use (
+    &$testStateRestored,
+    $keyFile,
+    $originalKeyFile,
+    $originalKeyFileMode,
+    $providerCacheAvailable,
+    $providerCacheFile,
+    $originalProviderCache
+) {
+    if ($testStateRestored) {
+        return;
+    }
+    if ($originalKeyFile !== null) {
+        @file_put_contents($keyFile, $originalKeyFile);
+        if ($originalKeyFileMode !== null) {
+            @chmod($keyFile, $originalKeyFileMode);
+        }
+    } else {
+        @unlink($keyFile);
+    }
+    if ($providerCacheAvailable) {
+        @unlink($providerCacheFile);
+        if ($originalProviderCache !== null) {
+            $originalProviderCacheData = json_decode($originalProviderCache, true);
+            if (is_array($originalProviderCacheData)) {
+                writeIpProviderJson(
+                    $providerCacheFile,
+                    $originalProviderCacheData
+                );
+            }
+        }
+    }
+    $testStateRestored = true;
+};
+register_shutdown_function($restoreGetIpTestState);
+@unlink($keyFile);
 $ipinfoProvider = [
     'id' => 'ipinfo',
     'name' => 'IPinfo',
@@ -30,6 +72,35 @@ $ipinfoProvider = [
     'enabled' => true,
 ];
 putenv('IPINFO_APIKEY=');
+if (!$providerCacheAvailable) {
+    testGetIpInfo(
+        'provider cache paths are disabled without an effective UID',
+        IP_PROVIDER_CACHE_DIR === ''
+        && IP_PROVIDER_CACHE_FILE === ''
+        && IP_PROVIDER_CACHE_LOCK_FILE === ''
+        && getIpProviderCacheDirectoryForOwner(null) === ''
+        && getIpProviderCacheDirectoryForOwner('script-owner') === ''
+        && !isSecureIpProviderCachePath('', false, 0600)
+    );
+    $disabledCacheResponse = [
+        'rawIspInfo' => [
+            'ip' => '203.0.113.60',
+            'org' => 'Cache Disabled Network',
+        ],
+    ];
+    testGetIpInfo(
+        'provider cache functions fail closed without an effective UID',
+        setPositiveProviderCache(
+            '203.0.113.60',
+            $disabledCacheResponse
+        ) === false
+        && getPositiveProviderCache('203.0.113.60') === null
+        && setNegativeProviderCache('198.51.100.60') === false
+        && !getNegativeProviderCache('198.51.100.60')
+        && setProviderCooldown('disabled-cache') === false
+        && !isProviderCoolingDown('disabled-cache')
+    );
+}
 
 testGetIpInfo(
     'unauthenticated IPinfo URL omits token',
@@ -759,7 +830,7 @@ $GLOBALS['getIP_offline_lookup'] = function () {
 $explicitRegistryOffset = 0;
 foreach ($invalidRegistryPaths as $label => $registryPath) {
     putenv('IP_PROVIDER_REGISTRY_FILE=' . $registryPath);
-    @unlink(IP_PROVIDER_CACHE_FILE);
+    $clearProviderCache();
     $explicitRegistry = loadIpProviderRegistry();
     getIspInfoProviderFallback(
         '128.94.3.' . (10 + $explicitRegistryOffset)
@@ -780,7 +851,7 @@ chmod($unreadableRegistryPath, 0600);
 @unlink($missingProvidersRegistryPath);
 @unlink($unreadableRegistryPath);
 putenv('IP_PROVIDER_REGISTRY_FILE=');
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 
 $rootRegistryFile = IP_PROVIDER_REGISTRY_FILE;
 $originalRootRegistry = file_get_contents($rootRegistryFile);
@@ -958,7 +1029,7 @@ $GLOBALS['getIP_offline_lookup'] = function () {
         ],
     ]);
 };
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $invalidAutomaticRegistry = loadIpProviderRegistry();
 $invalidAutomaticFallback = json_decode(
     getIspInfoProviderFallback('128.94.4.10'),
@@ -966,7 +1037,7 @@ $invalidAutomaticFallback = json_decode(
 );
 file_put_contents($rootRegistryFile, $originalRootRegistry);
 unset($GLOBALS['getIP_provider_http_get'], $GLOBALS['getIP_offline_lookup']);
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 testGetIpInfo(
     'invalid automatic registry fails closed while retaining offline fallback',
     $invalidAutomaticRegistryWritten
@@ -1053,7 +1124,10 @@ $populatePolicyCaches = function () use ($providerResult) {
     setNegativeProviderCache('198.51.100.50');
     setProviderCooldown('ipinfo');
 };
-$assertPolicyCachesInvalid = function ($name) {
+$assertPolicyCachesInvalid = function ($name) use ($providerCacheAvailable) {
+    if (!$providerCacheAvailable) {
+        return;
+    }
     testGetIpInfo(
         $name,
         getPositiveProviderCache('203.0.113.50') === null
@@ -1071,7 +1145,7 @@ foreach ($policyTransitions as $index => $transitionName) {
         $policyRegistryPath,
         json_encode($policyRegistries[$index])
     );
-    @unlink(IP_PROVIDER_CACHE_FILE);
+    $clearProviderCache();
     $populatePolicyCaches();
     file_put_contents(
         $policyRegistryPath,
@@ -1091,13 +1165,13 @@ $otherOfflinePolicyFile = tempnam(
 file_put_contents($offlinePolicyFile, 'a');
 file_put_contents($otherOfflinePolicyFile, 'a');
 putenv('IPINFO_ASN_DB=' . $offlinePolicyFile);
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $populatePolicyCaches();
 putenv('IPINFO_ASN_DB=' . $otherOfflinePolicyFile);
 $assertPolicyCachesInvalid(
     'offline database path change invalidates every cache section'
 );
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $populatePolicyCaches();
 file_put_contents($otherOfflinePolicyFile, 'changed-size');
 clearstatcache(true, $otherOfflinePolicyFile);
@@ -1106,24 +1180,28 @@ $assertPolicyCachesInvalid(
 );
 
 putenv('IPINFO_APIKEY=');
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $populatePolicyCaches();
 putenv('IPINFO_APIKEY=policy-secret');
-testGetIpInfo(
-    'API key change invalidates every cache section',
-    getPositiveProviderCache('203.0.113.50') === null
-    && !getNegativeProviderCache('198.51.100.50')
-    && !isProviderCoolingDown('ipinfo')
-);
-@unlink(IP_PROVIDER_CACHE_FILE);
+if ($providerCacheAvailable) {
+    testGetIpInfo(
+        'API key change invalidates every cache section',
+        getPositiveProviderCache('203.0.113.50') === null
+        && !getNegativeProviderCache('198.51.100.50')
+        && !isProviderCoolingDown('ipinfo')
+    );
+}
+$clearProviderCache();
 $populatePolicyCaches();
-$policyCacheJson = file_get_contents(IP_PROVIDER_CACHE_FILE);
-testGetIpInfo(
-    'provider cache policy never stores API-key material',
-    is_string($policyCacheJson)
-    && strpos($policyCacheJson, 'policy-secret') === false
-    && strpos($policyCacheJson, '"policy":') !== false
-);
+if ($providerCacheAvailable) {
+    $policyCacheJson = file_get_contents(IP_PROVIDER_CACHE_FILE);
+    testGetIpInfo(
+        'provider cache policy never stores API-key material',
+        is_string($policyCacheJson)
+        && strpos($policyCacheJson, 'policy-secret') === false
+        && strpos($policyCacheJson, '"policy":') !== false
+    );
+}
 
 putenv('IPINFO_APIKEY=');
 putenv('IPINFO_ASN_DB=');
@@ -1131,7 +1209,7 @@ putenv('IP_PROVIDER_REGISTRY_FILE=');
 @unlink($offlinePolicyFile);
 @unlink($otherOfflinePolicyFile);
 @unlink($policyRegistryPath);
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 
 $providerRegistryTestFile = tempnam(
     sys_get_temp_dir(),
@@ -1154,7 +1232,7 @@ file_put_contents($providerRegistryTestFile, json_encode([
     ],
 ]));
 putenv('IP_PROVIDER_REGISTRY_FILE=' . $providerRegistryTestFile);
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $providerMissRequests = [];
 $GLOBALS['getIP_provider_http_get'] = function ($url) use (&$providerMissRequests) {
     $providerMissRequests[] = $url;
@@ -1176,24 +1254,28 @@ testGetIpInfo(
     && !isProviderCoolingDown('missing-record-test')
 );
 
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $GLOBALS['getIP_provider_http_get'] = function () {
     return null;
 };
 getIspInfoProviderFallback('128.94.2.136');
 testGetIpInfo(
     'provider transport failure sets provider-wide cooldown',
-    isProviderCoolingDown('missing-record-test')
+    $providerCacheAvailable
+        ? isProviderCoolingDown('missing-record-test')
+        : !isProviderCoolingDown('missing-record-test')
 );
 
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $GLOBALS['getIP_provider_http_get'] = function () {
     return json_encode(['status' => 429, 'message' => 'Too Many Requests']);
 };
 getIspInfoProviderFallback('128.94.2.137');
 testGetIpInfo(
     'provider rate-limit failure sets provider-wide cooldown',
-    isProviderCoolingDown('missing-record-test')
+    $providerCacheAvailable
+        ? isProviderCoolingDown('missing-record-test')
+        : !isProviderCoolingDown('missing-record-test')
 );
 unset($GLOBALS['getIP_provider_http_get']);
 
@@ -1227,7 +1309,7 @@ file_put_contents($providerRegistryTestFile, json_encode([
         ],
     ],
 ]));
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $GLOBALS['getIP_provider_http_get'] = function ($url) {
     if (strpos($url, 'provider-country.test') !== false) {
         return json_encode([
@@ -1308,7 +1390,7 @@ $completeOfflineResponse = json_encode(rebuildIpInfoResponse([
 $GLOBALS['getIP_offline_lookup'] = function () use ($completeOfflineResponse) {
     return $completeOfflineResponse;
 };
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $GLOBALS['getIP_provider_http_get'] = function () {
     return json_encode([
         'success' => true,
@@ -1332,7 +1414,7 @@ testGetIpInfo(
     && $liveOverCompleteLocal['location']['source'] === 'ipwhois'
     && $liveOverCompleteLocal['rawIspInfo']['org'] === 'Live Networks'
 );
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $GLOBALS['getIP_provider_http_get'] = function () {
     return null;
 };
@@ -1360,7 +1442,7 @@ file_put_contents($providerRegistryTestFile, json_encode([
     'providers' => [$ipinfoProvider],
 ]));
 @unlink(SERVER_LOCATION_CACHE_FILE);
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $_GET['distance'] = 'km';
 $serverLocationLookups = 0;
 $serverLocationTimeout = null;
@@ -1397,7 +1479,7 @@ if ($serverLocationBackup !== null) {
 unset($GLOBALS['getIP_provider_http_get']);
 putenv('IP_PROVIDER_REGISTRY_FILE=');
 @unlink($providerRegistryTestFile);
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 
 $distanceOnlyResponse = [
     'processedString' => '128.94.2.134 - Example Networks, GB',
@@ -1473,7 +1555,8 @@ if ($serverLocationBackup !== null) {
     @unlink(SERVER_LOCATION_CACHE_FILE);
 }
 
-@unlink(IP_PROVIDER_CACHE_FILE);
+if ($providerCacheAvailable) {
+$clearProviderCache();
 
 setPositiveProviderCache('203.0.113.7', $providerResult);
 $providerCachedResult = getPositiveProviderCache('203.0.113.7');
@@ -1544,7 +1627,7 @@ testGetIpInfo(
 );
 $cacheTargetFile = tempnam(sys_get_temp_dir(), 'librespeed-cache-target-');
 file_put_contents($cacheTargetFile, 'unchanged');
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $cacheSymlinkCreated = function_exists('symlink') &&
     @symlink($cacheTargetFile, IP_PROVIDER_CACHE_FILE);
 $cacheSymlinkWrite = $cacheSymlinkCreated
@@ -1557,7 +1640,7 @@ testGetIpInfo(
         && is_link(IP_PROVIDER_CACHE_FILE)
         && file_get_contents($cacheTargetFile) === 'unchanged')
 );
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 @unlink($cacheTargetFile);
 chmod(IP_PROVIDER_CACHE_DIR, 0777);
 $wrongModeWrite = writeIpProviderJson(IP_PROVIDER_CACHE_FILE, ['positive' => []]);
@@ -1582,6 +1665,7 @@ testGetIpInfo(
     'provider cache refuses files with unsafe permissions',
     $wrongFileModeRead === false && $wrongFileModeWrite === false
 );
+}
 $GLOBALS['getIP_provider_http_get'] = function ($url, $timeoutSeconds) {
     if (strpos($url, 'ipinfo.io') !== false) {
         return json_encode(['error' => 'unavailable']);
@@ -1612,7 +1696,9 @@ testGetIpInfo(
 setProviderCooldown('ipwhois');
 testGetIpInfo(
     'provider cooldown is enforced',
-    isProviderCoolingDown('ipwhois')
+    $providerCacheAvailable
+        ? isProviderCoolingDown('ipwhois')
+        : !isProviderCoolingDown('ipwhois')
 );
 unset($GLOBALS['getIP_provider_http_get']);
 
@@ -1666,7 +1752,7 @@ $GLOBALS['getIP_provider_http_get'] = function ($url) {
     ]);
 };
 putenv('IPINFO_APIKEY=');
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $noKeyResponse = json_decode(
     getIspInfoProviderFallback('128.94.2.142'),
     true
@@ -1684,7 +1770,7 @@ testGetIpInfo(
 );
 
 putenv('IPINFO_APIKEY=test-secret');
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $keyResponse = json_decode(
     getIspInfoProviderFallback('128.94.2.143'),
     true
@@ -1709,7 +1795,7 @@ $GLOBALS['getIP_provider_http_get'] = function () {
         'loc' => '39.7684,-86.1580',
     ]);
 };
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $partialApiResponse = json_decode(
     getIspInfoProviderFallback('128.94.2.144'),
     true
@@ -1731,7 +1817,7 @@ $GLOBALS['getIP_provider_http_get'] = function () {
         'org' => 'AS8075',
     ]);
 };
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $asnOnlyApiResponse = json_decode(
     getIspInfoProviderFallback('128.94.2.145'),
     true
@@ -1753,7 +1839,7 @@ $GLOBALS['getIP_provider_http_get'] = function () {
         'org' => 'AS00001 Example Networks',
     ]);
 };
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 $malformedLocationResponse = json_decode(
     getIspInfoProviderFallback('128.94.2.146'),
     true
@@ -1802,7 +1888,7 @@ unset($GLOBALS['getIP_provider_http_get'], $GLOBALS['getIP_offline_lookup']);
 putenv('IPINFO_APIKEY=');
 putenv('IP_PROVIDER_REGISTRY_FILE=');
 @unlink($ipinfoRegistryTestFile);
-@unlink(IP_PROVIDER_CACHE_FILE);
+$clearProviderCache();
 
 $redactedIspInfo = redactTelemetryIspInfo(json_encode([
     'processedString' => '128.94.2.134 - Example Networks, US',
@@ -2058,24 +2144,7 @@ testGetIpInfo(
     && strpos($redactedMalformedTelemetryLog, 'Secret Country') === false
 );
 
-if ($originalKeyFile !== null) {
-    file_put_contents($keyFile, $originalKeyFile);
-    if ($originalKeyFileMode !== null) {
-        chmod($keyFile, $originalKeyFileMode);
-    }
-} else {
-    @unlink($keyFile);
-}
-if ($originalProviderCache !== null) {
-    $originalProviderCacheData = json_decode($originalProviderCache, true);
-    if (is_array($originalProviderCacheData)) {
-        writeIpProviderJson(IP_PROVIDER_CACHE_FILE, $originalProviderCacheData);
-    } else {
-        @unlink($providerCacheFile);
-    }
-} else {
-    @unlink($providerCacheFile);
-}
+$restoreGetIpTestState();
 unset(
     $GLOBALS['getIP_http_get'],
     $GLOBALS['getIP_provider_http_get'],
