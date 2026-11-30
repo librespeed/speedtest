@@ -23,6 +23,7 @@ $originalProviderCache = file_exists($providerCacheFile)
     : null;
 $ipinfoProvider = [
     'id' => 'ipinfo',
+    'name' => 'IPinfo',
     'url_template' => 'https://ipinfo.io/{ip}/json',
     'normalizer' => 'ipinfo',
     'api_key_env' => 'IPINFO_APIKEY',
@@ -737,6 +738,7 @@ $unreadableRegistryPath = tempnam(
 file_put_contents($unreadableRegistryPath, json_encode([
     'providers' => [[
         'id' => 'must-not-run',
+        'name' => 'Must Not Run',
         'url_template' => 'https://unreadable.invalid/{ip}',
         'normalizer' => 'ipinfo',
         'enabled' => true,
@@ -790,12 +792,14 @@ $rootRegistryWritten = file_put_contents(
         'providers' => [
             [
                 'id' => 'root-first',
+                'name' => 'Root First',
                 'url_template' => 'https://root-first.invalid/{ip}',
                 'normalizer' => 'ipinfo',
                 'enabled' => false,
             ],
             [
                 'id' => 'root-second',
+                'name' => 'Root Second',
                 'url_template' => 'https://root-second.invalid/{ip}',
                 'normalizer' => 'ipwhois',
                 'enabled' => true,
@@ -815,12 +819,172 @@ testGetIpInfo(
     && $rootPreferredRegistry['providers'][0]['enabled'] === false
 );
 
+$validRegistryProvider = [
+    'id' => 'validator',
+    'name' => 'Validator Provider',
+    'url_template' => 'https://validator.invalid/{ip}',
+    'normalizer' => 'ipwhois',
+    'enabled' => true,
+];
+$validRegistry = [
+    'provider_timeout_seconds' => 1.5,
+    'max_attempts' => 2,
+    'positive_cache_ttl_seconds' => 60,
+    'negative_cache_ttl_seconds' => 30,
+    'cooldown_seconds' => 10,
+    'providers' => [$validRegistryProvider],
+];
+testGetIpInfo(
+    'valid provider registry passes shared validation',
+    is_array(validateIpProviderRegistry($validRegistry))
+);
+$invalidProviderRegistries = [
+    'provider id array' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['id' => []]
+        )]]
+    ),
+    'invalid enabled value' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['enabled' => 'true']
+        )]]
+    ),
+    'non-HTTPS provider URL' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['url_template' => 'http://validator.invalid/{ip}']
+        )]]
+    ),
+    'provider URL without IP placeholder' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['url_template' => 'https://validator.invalid/lookup']
+        )]]
+    ),
+    'provider URL whitespace' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['url_template' => 'https://validator.invalid/{ip} now']
+        )]]
+    ),
+    'duplicate provider IDs' => array_replace(
+        $validRegistry,
+        ['providers' => [
+            $validRegistryProvider,
+            $validRegistryProvider,
+        ]]
+    ),
+    'empty API key environment name' => array_replace(
+        $validRegistry,
+        ['providers' => [array_replace(
+            $validRegistryProvider,
+            ['api_key_env' => '']
+        )]]
+    ),
+    'provider timeout below range' => array_replace(
+        $validRegistry,
+        ['provider_timeout_seconds' => 0.01]
+    ),
+    'provider timeout above range' => array_replace(
+        $validRegistry,
+        ['provider_timeout_seconds' => 11]
+    ),
+    'max attempts below range' => array_replace(
+        $validRegistry,
+        ['max_attempts' => 0]
+    ),
+    'max attempts above range' => array_replace(
+        $validRegistry,
+        ['max_attempts' => 9]
+    ),
+    'positive cache TTL below range' => array_replace(
+        $validRegistry,
+        ['positive_cache_ttl_seconds' => 0]
+    ),
+    'negative cache TTL type' => array_replace(
+        $validRegistry,
+        ['negative_cache_ttl_seconds' => '30']
+    ),
+    'cooldown below range' => array_replace(
+        $validRegistry,
+        ['cooldown_seconds' => 0]
+    ),
+];
+foreach ($invalidProviderRegistries as $name => $invalidRegistry) {
+    testGetIpInfo(
+        $name . ' is rejected',
+        validateIpProviderRegistry($invalidRegistry) === null
+    );
+}
+
+$invalidAutomaticRegistryWritten = file_put_contents(
+    $rootRegistryFile,
+    json_encode(array_replace($validRegistry, [
+        'providers' => [array_replace(
+            $validRegistryProvider,
+            ['enabled' => 'yes']
+        )],
+    ]))
+) !== false;
+$automaticRegistryHttpCalls = 0;
+$GLOBALS['getIP_provider_http_get'] = function () use (&$automaticRegistryHttpCalls) {
+    $automaticRegistryHttpCalls++;
+    return null;
+};
+$GLOBALS['getIP_offline_lookup'] = function () {
+    return json_encode([
+        'processedString' => '128.94.4.10 - Offline Networks, US',
+        'rawIspInfo' => [
+            'ip' => '128.94.4.10',
+            'org' => 'Offline Networks',
+            'as_name' => 'Offline Networks',
+            'country' => 'US',
+            'country_code' => 'US',
+            'source' => 'offline_mmdb',
+        ],
+        'location' => [
+            'country' => 'United States',
+            'countryName' => 'United States',
+            'countryCode' => 'US',
+            'approximate' => true,
+            'source' => 'offline_mmdb',
+        ],
+    ]);
+};
+@unlink(IP_PROVIDER_CACHE_FILE);
+$invalidAutomaticRegistry = loadIpProviderRegistry();
+$invalidAutomaticFallback = json_decode(
+    getIspInfoProviderFallback('128.94.4.10'),
+    true
+);
+file_put_contents($rootRegistryFile, $originalRootRegistry);
+unset($GLOBALS['getIP_provider_http_get'], $GLOBALS['getIP_offline_lookup']);
+@unlink(IP_PROVIDER_CACHE_FILE);
+testGetIpInfo(
+    'invalid automatic registry fails closed while retaining offline fallback',
+    $invalidAutomaticRegistryWritten
+    && is_array($invalidAutomaticRegistry)
+    && count($invalidAutomaticRegistry['providers']) === 0
+    && $automaticRegistryHttpCalls === 0
+    && is_array($invalidAutomaticFallback)
+    && $invalidAutomaticFallback['rawIspInfo']['org'] === 'Offline Networks'
+    && $invalidAutomaticFallback['location']['countryCode'] === 'US'
+);
+
 $policyRegistryPath = tempnam(
     sys_get_temp_dir(),
     'librespeed-policy-registry-'
 );
 $policyProvider = [
     'id' => 'ipinfo',
+    'name' => 'Policy IPinfo',
     'url_template' => 'https://policy-a.invalid/{ip}',
     'normalizer' => 'ipinfo',
     'api_key_env' => 'IPINFO_APIKEY',
@@ -828,6 +992,7 @@ $policyProvider = [
 ];
 $policySecondaryProvider = [
     'id' => 'policy-secondary',
+    'name' => 'Policy Secondary',
     'url_template' => 'https://policy-secondary.invalid/{ip}',
     'normalizer' => 'ipwhois',
     'enabled' => false,
@@ -981,6 +1146,7 @@ file_put_contents($providerRegistryTestFile, json_encode([
     'providers' => [
         [
             'id' => 'missing-record-test',
+            'name' => 'Missing Record Test',
             'url_template' => 'https://provider-test.invalid/{ip}',
             'normalizer' => 'ipwhois',
             'enabled' => true,
@@ -1040,18 +1206,21 @@ file_put_contents($providerRegistryTestFile, json_encode([
     'providers' => [
         [
             'id' => 'location-country',
+            'name' => 'Location Country',
             'url_template' => 'https://provider-country.test/{ip}',
             'normalizer' => 'ipinfo',
             'enabled' => true,
         ],
         [
             'id' => 'location-detail',
+            'name' => 'Location Detail',
             'url_template' => 'https://provider-detail.test/{ip}',
             'normalizer' => 'freeipapi',
             'enabled' => true,
         ],
         [
             'id' => 'location-isp',
+            'name' => 'Location ISP',
             'url_template' => 'https://provider-isp.test/{ip}',
             'normalizer' => 'ipwhois',
             'enabled' => true,
@@ -1106,6 +1275,7 @@ file_put_contents($providerRegistryTestFile, json_encode([
     'providers' => [
         [
             'id' => 'complete-local-live',
+            'name' => 'Complete Local Live',
             'url_template' => 'https://provider-live.test/{ip}',
             'normalizer' => 'ipwhois',
             'enabled' => true,
@@ -1254,6 +1424,7 @@ $disabledIpinfoRegistry = [
     'provider_timeout_seconds' => 0.37,
     'providers' => [[
         'id' => 'ipinfo',
+        'name' => 'Disabled IPinfo',
         'url_template' => 'https://ipinfo.io/{ip}/json',
         'normalizer' => 'ipinfo',
         'enabled' => false,
@@ -1358,6 +1529,16 @@ testGetIpInfo(
     && isIpProviderCacheOwner($cacheFileStat, $cacheOwnerId)
     && !isIpProviderCacheOwner($cacheDirectoryStat, null)
     && !isIpProviderCacheOwner([], $cacheOwnerId)
+    && !isIpProviderCacheOwner(
+        $cacheDirectoryStat,
+        ((int) $cacheOwnerId) + 1
+    )
+    && IP_PROVIDER_CACHE_DIR ===
+        getIpProviderCacheDirectoryForOwner($cacheOwnerId)
+    && IP_PROVIDER_CACHE_FILE === IP_PROVIDER_CACHE_DIR . '/cache.json'
+    && IP_PROVIDER_CACHE_LOCK_FILE === IP_PROVIDER_CACHE_DIR . '/lock'
+    && getIpProviderCacheDirectoryForOwner(null) === ''
+    && getIpProviderCacheDirectoryForOwner('script-owner') === ''
     && isSecureIpProviderCachePath(IP_PROVIDER_CACHE_DIR, true, 0700)
     && isSecureIpProviderCachePath(IP_PROVIDER_CACHE_FILE, false, 0600)
 );
