@@ -2151,6 +2151,49 @@ testGetIpInfo(
     && $redactedIspInfoData['processedString'] === '0.0.0.0 - Example Networks'
 );
 
+$malformedIspInfo = redactTelemetryIspInfo(
+    '{"processedString":"128.94.2.134 - Secret Networks",' .
+    '"rawIspInfo":{"ip":"128.94.2.134","hostname":"secret.example.test"},' .
+    '"location":{"city":"Secret City","latitude":39.7684'
+);
+$malformedIspInfoData = json_decode($malformedIspInfo, true);
+testGetIpInfo(
+    'malformed telemetry IP JSON fails closed',
+    $malformedIspInfoData === [
+        'processedString' => '0.0.0.0',
+        'rawIspInfo' => '',
+    ]
+    && strpos($malformedIspInfo, 'Secret City') === false
+    && strpos($malformedIspInfo, '39.7684') === false
+    && strpos($malformedIspInfo, 'secret.example.test') === false
+    && strpos($malformedIspInfo, '128.94.2.134') === false
+);
+
+$stringRawIspInfo = redactTelemetryIspInfo(json_encode([
+    'processedString' => '128.94.2.134 - Serialized Networks, US',
+    'rawIspInfo' =>
+        '{"ip":"128.94.2.134","hostname":"serialized.example.test",' .
+        '"city":"Serialized City","loc":"39.7684,-86.1580",' .
+        '"org":"Serialized Networks"}',
+    'location' => [
+        'city' => 'Serialized City',
+        'countryCode' => 'US',
+        'latitude' => 39.7684,
+        'longitude' => -86.1580,
+    ],
+]));
+$stringRawIspInfoData = json_decode($stringRawIspInfo, true);
+testGetIpInfo(
+    'string-valued raw telemetry provider data is cleared',
+    is_array($stringRawIspInfoData)
+    && $stringRawIspInfoData['processedString'] === '0.0.0.0'
+    && $stringRawIspInfoData['rawIspInfo'] === ''
+    && strpos($stringRawIspInfo, 'Serialized City') === false
+    && strpos($stringRawIspInfo, '39.7684') === false
+    && strpos($stringRawIspInfo, 'serialized.example.test') === false
+    && strpos($stringRawIspInfo, 'Serialized Networks') === false
+);
+
 $nestedRedactedIspInfo = redactTelemetryIspInfo(json_encode([
     'processedString' => '128.94.2.134 - Example Networks, US',
     'rawIspInfo' => [
@@ -2256,6 +2299,57 @@ testGetIpInfo(
     && strpos($redactedFullTelemetryLog, 'countryName') === false
     && strpos($redactedFullTelemetryLog, '46204') === false
     && strpos($redactedFullTelemetryLog, 'America/Indiana/Indianapolis') === false
+);
+
+$stringRawLogPayload = json_encode([
+    'processedString' => '128.94.2.150 - Serialized Log Networks, US',
+    'rawIspInfo' =>
+        '{"ip":"128.94.2.150","hostname":"serialized-log.example.test",' .
+        '"city":"Serialized Log City","loc":"39.7684,-86.1580",' .
+        '"org":"Serialized Log Networks"}',
+    'location' => [
+        'city' => 'Serialized Log City',
+        'country' => 'United States',
+        'countryCode' => 'US',
+        'latitude' => 39.7684,
+        'longitude' => -86.1580,
+    ],
+]);
+$stringRawTelemetryLog =
+    '1731234567893: IP: ' . $stringRawLogPayload . ', took 19ms' . "\n" .
+    'string raw follow-up: diagnostic retained';
+$redactedStringRawTelemetryLog =
+    redactTelemetryLog($stringRawTelemetryLog);
+$redactedStringRawLogJson = null;
+if (preg_match(
+    '/^[0-9]+: IP: (\{.*\}), took 19ms$/m',
+    $redactedStringRawTelemetryLog,
+    $redactedStringRawMatch
+) === 1) {
+    $redactedStringRawLogJson =
+        json_decode($redactedStringRawMatch[1], true);
+}
+testGetIpInfo(
+    'telemetry log clears string-valued raw provider data',
+    is_array($redactedStringRawLogJson)
+    && $redactedStringRawLogJson['processedString'] === '0.0.0.0'
+    && $redactedStringRawLogJson['rawIspInfo'] === ''
+    && !isset($redactedStringRawLogJson['location'])
+    && strpos(
+        $redactedStringRawTelemetryLog,
+        'string raw follow-up: diagnostic retained'
+    ) !== false
+    && strpos($redactedStringRawTelemetryLog, 'Serialized Log City') === false
+    && strpos($redactedStringRawTelemetryLog, '39.7684') === false
+    && strpos(
+        $redactedStringRawTelemetryLog,
+        'serialized-log.example.test'
+    ) === false
+    && strpos(
+        $redactedStringRawTelemetryLog,
+        'Serialized Log Networks'
+    ) === false
+    && strpos($redactedStringRawTelemetryLog, '128.94.2.150') === false
 );
 
 $telemetryLogWithoutTiming =
