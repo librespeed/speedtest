@@ -45,6 +45,7 @@
           "id": {"type": "string", "minLength": 1},
           "name": {"type": "string", "minLength": 1},
           "url_template": {"type": "string", "pattern": "^https://[^\\s]+\\{ip\\}[^\\s]*$"},
+          "server_location_url": {"type": "string", "pattern": "^https://[^\\s]+$"},
           "normalizer": {"type": "string", "minLength": 1},
           "api_key_env": {"type": "string", "minLength": 1},
           "enabled": {"type": "boolean"}
