@@ -41,7 +41,7 @@ COPY frontend/ /speedtest/frontend
 COPY results/*.php /speedtest/results/
 COPY results/*.ttf /speedtest/results/
 
-COPY *.js /speedtest/
+COPY design-switch.js speedtest.js speedtest_worker.js stability_worker.js /speedtest/
 COPY index.html /speedtest/
 COPY index-classic.html /speedtest/
 COPY index-modern.html /speedtest/
@@ -80,7 +80,8 @@ LABEL org.opencontainers.image.licenses="LGPL-3.0-or-later"
 
 # Add health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:${WEBPORT}/ || exit 1
+    CMD if [ "$MODE" = "backend" ]; then endpoint="/empty.php"; else endpoint="/"; fi; \
+        wget --no-verbose --tries=1 --spider "http://localhost:${WEBPORT}${endpoint}" || exit 1
 
 WORKDIR /var/www/html
 

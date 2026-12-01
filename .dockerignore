@@ -1,0 +1,40 @@
+# Version control and repository tooling
+.git
+.github
+.logo
+.vscode
+.idea
+.DS_Store
+
+# Dependencies, build caches, and test artifacts
+node_modules
+**/node_modules
+target
+**/target
+**/.cache
+**/.pytest_cache
+playwright-report
+test-results
+coverage
+*.log
+
+# Development files that are not used by the Dockerfiles
+.eslintrc.json
+.prettierignore
+.prettierrc.json
+.gitignore
+package.json
+package-lock.json
+playwright.config.js
+*.md
+LICENSE
+examples
+tests
+docker/test
+
+# Local runtime state
+db-dir
+results/*.db
+results/*.db-*
+results/idObfuscation_salt.php
+backend/getIP_serverLocation.php

@@ -1,5 +1,21 @@
 #!/bin/bash
 
+set -e
+
+case "$MODE" in
+  standalone|frontend|backend|dual)
+    ;;
+  *)
+    echo "ERROR: Invalid MODE '$MODE'. Supported modes: standalone, frontend, backend, dual." >&2
+    exit 1
+    ;;
+esac
+
+if [[ ! "$WEBPORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$WEBPORT < 1 || 10#$WEBPORT > 65535 )); then
+  echo "ERROR: Invalid WEBPORT '$WEBPORT'. Expected an integer from 1 to 65535." >&2
+  exit 1
+fi
+
 echo "Setting up docker env..."
 echo "MODE: $MODE"
 echo "USE_NEW_DESIGN: $USE_NEW_DESIGN"
@@ -10,7 +26,6 @@ echo "DB_TYPE: $DB_TYPE"
 echo "ENABLE_ID_OBFUSCATION: $ENABLE_ID_OBFUSCATION"
 echo "GDPR_EMAIL: $GDPR_EMAIL"
 
-set -e
 #set -x
 
 is_alpine() {
@@ -32,19 +47,6 @@ sed_escape() {
 
 # Cleanup
 rm -rf /var/www/html/*
-
-# Copy frontend files
-cp /speedtest/*.js /var/www/html/
-cp /speedtest/stability.html /var/www/html/
-
-# Copy design switch files
-cp /speedtest/config.json /var/www/html/
-cp /speedtest/design-switch.js /var/www/html/
-
-# Copy PWA metadata and icons
-cp /speedtest/favicon.ico /var/www/html/
-cp /speedtest/manifest.webmanifest /var/www/html/
-cp -r /speedtest/images /var/www/html/
 
 # Set custom webroot on alpine
 if is_alpine; then
@@ -77,6 +79,18 @@ fi
 
 # Set up index.php for frontend-only or standalone modes
 if [[ "$MODE" == "frontend" || "$MODE" == "dual" ||  "$MODE" == "standalone" ]]; then
+  # Copy frontend files
+  cp /speedtest/*.js /var/www/html/
+  cp /speedtest/stability.html /var/www/html/
+
+  # Copy design switch files
+  cp /speedtest/config.json /var/www/html/
+
+  # Copy PWA metadata and icons
+  cp /speedtest/favicon.ico /var/www/html/
+  cp /speedtest/manifest.webmanifest /var/www/html/
+  cp -r /speedtest/images /var/www/html/
+
   # Copy design files (switcher + both designs)
   cp /speedtest/index.html /var/www/html/
   cp /speedtest/index-classic.html /var/www/html/
@@ -156,7 +170,7 @@ if [[ "$MODE" == "frontend" || "$MODE" == "dual" ||  "$MODE" == "standalone" ]];
   fi
 fi
 # Configure design preference via config.json
-if [ "$USE_NEW_DESIGN" == "true" ]; then
+if [ "$MODE" != "backend" ] && [ "$USE_NEW_DESIGN" == "true" ]; then
   sed -i 's/"useNewDesign": false/"useNewDesign": true/' /var/www/html/config.json
 fi
 

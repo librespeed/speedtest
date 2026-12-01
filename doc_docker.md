@@ -17,6 +17,10 @@ docker run -p 80:8080 -d --name speedtest --rm ghcr.io/librespeed/speedtest
 Then go with your browser to port 80 of your server and try it out. If port 80 is already in use, adjust the first number in 80:8080 above.
 Default is to run in standalone mode.
 
+The image supports `standalone`, `frontend`, `backend`, and `dual` modes. It validates `MODE` and `WEBPORT` before starting Apache; `WEBPORT` must be an integer from 1 through 65535.
+
+Container health checks follow the selected mode. Backend containers probe `/empty.php`; standalone, frontend, and dual containers probe the UI entrypoint at `/`.
+
 ## Docker Compose
 
 In production environments we would recommend using docker-compose.
@@ -78,7 +82,7 @@ Here's a list of additional environment variables available in this mode:
 * __`DISABLE_IPINFO`__: If set to `true`, ISP info and distance will not be fetched from either [ipinfo.io](https://ipinfo.io) or the offline database. Default: value: `false`
 * __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement)
 * __`DISTANCE`__: When `DISABLE_IPINFO` is set to false, this specifies how the distance from the server is measured. Can be either `km` for kilometers, `mi` for miles, or an empty string to disable distance measurement. Requires an [ipinfo.io](https://ipinfo.io) API key. Default value: `km`
-* __`WEBPORT`__: Allows choosing a custom port for the included web server. Default value: `8080`. Note that you will have to expose it through docker with the -p argument. This is not the port where the service is exposed outside docker!
+* __`WEBPORT`__: Allows choosing a custom port for the included web server. Must be an integer from 1 through 65535. Default value: `8080`. Note that you will have to expose it through docker with the -p argument. This is not the port where the service is exposed outside docker!
 
 If telemetry is enabled, a stats page will be available at `http://your.server/results/stats.php`, but a password must be specified.
 
@@ -105,6 +109,8 @@ For multiple servers, you need to set up 1+ LibreSpeed backends, and 1 LibreSpee
 In backend mode, LibreSpeed provides only a test point with no UI. To do this, set the `MODE` environment variable to `backend`.
 
 The following backend files can be accessed on port 80: `garbage.php`, `empty.php`, `getIP.php`
+
+The backend web root contains the backend files and supporting data/provider files, but no frontend index pages, JavaScript, images, or other UI assets. The container health check probes `/empty.php`, which is a backend endpoint that returns HTTP 200.
 
 Here's a list of additional environment variables available in this mode:
 
@@ -151,6 +157,8 @@ In frontend mode, LibreSpeed serves clients the Web UI and a list of servers. To
 * Mount this file to `/servers.json` in the container (example at the end of this file)
 
 The test can be accessed on port 80.
+
+The frontend, standalone, and dual modes retain the full UI web root, including the design switcher, static assets, and configuration files. Their container health checks probe the UI entrypoint at `/`.
 
 The list of environment variables available in this mode is the same as [above in standalone mode](#standalone-mode).
 
