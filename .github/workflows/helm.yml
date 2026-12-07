@@ -1,0 +1,95 @@
+name: Helm
+
+on:
+  pull_request:
+    paths:
+      - 'charts/librespeed/**'
+      - '.github/workflows/helm.yml'
+  push:
+    branches: ['**']
+    tags: ['helm-v*']
+    paths:
+      - 'charts/librespeed/**'
+      - '.github/workflows/helm.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  HELM_VERSION: v3.19.0
+  CHART: charts/librespeed
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.chart.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Check chart version
+        id: chart
+        run: |
+          version=$(helm show chart "$CHART" | sed -n 's/^version: //p')
+          test -n "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "helm-v$version" ]]; then
+            echo "::error::Release tag must be helm-v$version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build, lint, render, and package
+        run: |
+          test -f "$CHART/Chart.lock"
+          helm dependency build "$CHART"
+          helm lint "$CHART" --strict --kube-version 1.28.0
+          helm template librespeed "$CHART" --kube-version 1.28.0 > /dev/null
+          helm template librespeed "$CHART" --kube-version 1.28.0 \
+            --set-string app-template.controllers.librespeed.containers.app.image.tag=latest |
+            grep 'image: ghcr\.io/librespeed/speedtest:latest$'
+          helm package "$CHART" --destination dist
+      - name: Create a disposable Kubernetes cluster
+        if: github.ref_type == 'tag'
+        uses: helm/kind-action@v1.15.1
+      - name: Smoke-test the packaged chart
+        if: github.ref_type == 'tag'
+        env:
+          CHART_VERSION: ${{ steps.chart.outputs.version }}
+        run: bash "$CHART/tests/smoke.sh" "dist/librespeed-$CHART_VERSION.tgz"
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: librespeed-chart
+          path: dist/*.tgz
+          if-no-files-found: error
+
+  publish:
+    if: github.repository == 'librespeed/speedtest' && github.ref_type == 'tag'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: librespeed-chart
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Push to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHART_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "librespeed-$CHART_VERSION.tgz" oci://ghcr.io/librespeed/charts
