@@ -52,7 +52,7 @@ function Speedtest() {
   this.updater = null;
   this._activeRun = null;
   console.log(
-    "LibreSpeed by Federico Dossena v6.3.1 - https://github.com/librespeed/speedtest"
+    "LibreSpeed by Federico Dossena v6.3.2 - https://github.com/librespeed/speedtest"
   );
 }
 
