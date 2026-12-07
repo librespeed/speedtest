@@ -288,9 +288,12 @@ function populateDropdown(servers) {
     const item = document.createElement("li");
     const link = document.createElement("a");
     link.href = "#";
-    link.innerHTML = `${server.name}${
-      server.sponsorName ? ` <span>(${server.sponsorName})</span>` : ""
-    }`;
+    link.textContent = server.name;
+    if (server.sponsorName) {
+      const sponsor = document.createElement("span");
+      sponsor.textContent = `(${server.sponsorName})`;
+      link.append(" ", sponsor);
+    }
     link.addEventListener("click", () => selectServer(server));
     item.appendChild(link);
     serverList.appendChild(item);
@@ -357,13 +360,18 @@ function startRenderingLoop() {
       const server = testState.speedtest.getSelectedServer();
       selectedServer.textContent = server.name;
       if (server.sponsorName) {
+        sponsor.textContent = `Sponsor: ${server.sponsorName}`;
         if (server.sponsorURL) {
-          sponsor.innerHTML = `Sponsor: <a href="${server.sponsorURL}">${server.sponsorName}</a>`;
-        } else {
-          sponsor.textContent = `Sponsor: ${server.sponsorName}`;
+          const link = document.createElement("a");
+          link.href = server.sponsorURL;
+          if (link.protocol === "http:" || link.protocol === "https:") {
+            link.textContent = server.sponsorName;
+            sponsor.textContent = "Sponsor: ";
+            sponsor.appendChild(link);
+          }
         }
       } else {
-        sponsor.innerHTML = "&nbsp;";
+        sponsor.textContent = "\u00a0";
       }
       testState.selectedServerDirty = false;
     }

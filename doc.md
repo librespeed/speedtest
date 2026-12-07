@@ -252,6 +252,11 @@ Replace the demo servers with your test points. Each server in the list is an ob
 
 None of these parameters can be omitted.
 
+The modern frontend also accepts optional `sponsorName` and `sponsorURL` fields.
+It displays server and sponsor names as plain text and links the sponsor name
+when the URL resolves to HTTP or HTTPS. Relative and protocol-relative URLs
+are resolved against the frontend page.
+
 __Important__: You can't mix HTTP with HTTPS; if the frontend uses HTTP, you won't be able to connect to HTTPS backends, and viceversa.
 
 __Important__: For HTTPS, all your servers must have valid certificates or the browser will refuse to connect.
