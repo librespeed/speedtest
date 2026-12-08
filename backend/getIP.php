@@ -185,7 +185,8 @@ header('Pragma: no-cache');
 
 $ip = getClientIp();
 //when the operator disables IP reporting, answer with an empty string so the
-//frontend shows nothing and telemetry never receives the address
+//frontend shows nothing; note that telemetry collects the address separately,
+//so REDACT_IP_ADDRESSES stays the setting for keeping it out of the database
 if(isShowIpDisabled()){
     echo formatResponse_simple('');
 }elseif(isset($_GET['isp'])){

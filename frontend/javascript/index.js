@@ -24,6 +24,10 @@ const testState = {
   telemetryEnabled: false,
 };
 
+// The privacy notice markup, kept so it can be restored after an address was
+// rendered into the same element by a previous run
+let privacyNoticeHTML = "";
+
 // Bootstrap the application when the DOM is ready
 window.addEventListener("DOMContentLoaded", async () => {
   createSpeedtest();
@@ -446,6 +450,10 @@ function startRenderingLoop() {
 
       // Set user's IP and provider
       if (testState.testData.clientIp) {
+        if (privacyWarning.dataset.addressShown !== "true") {
+          privacyNoticeHTML = privacyWarning.innerHTML;
+          privacyWarning.dataset.addressShown = "true";
+        }
         // Clear previous content
         privacyWarning.innerHTML = '';
 
@@ -459,6 +467,13 @@ function startRenderingLoop() {
         privacyWarning.appendChild(ipAddress);
   
         privacyWarning.classList.remove("hidden");
+      } else if (privacyWarning.dataset.addressShown === "true") {
+        // The selected server reports no address (for example because it sets
+        // DISABLE_SHOW_IP), so put the privacy notice back instead of leaving
+        // the previous run's address on screen
+        privacyWarning.innerHTML = privacyNoticeHTML;
+        privacyWarning.classList.toggle("hidden", !testState.telemetryEnabled);
+        delete privacyWarning.dataset.addressShown;
       }
 
       // Set image for sharing results

@@ -19,7 +19,7 @@ test.describe('DISABLE_SHOW_IP', () => {
     });
   });
 
-  test('ISP lookup is skipped when the option is enabled', async ({ request }) => {
+  test('ISP query parameters are ignored when the option is enabled', async ({ request }) => {
     const response = await request.get(
       `${baseUrls.standaloneNoIp}/backend/getIP.php?isp=true&distance=km`
     );
