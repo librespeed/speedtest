@@ -40,12 +40,14 @@ More videos will be added later.
 
 ## Installation
 
+LibreSpeed 7 drops support for PHP 5. Upgrade your PHP runtime before upgrading LibreSpeed.
+
 ### Single server, PHP
 
 Server side, you'll need:
 
 * Apache 2 (nginx and IIS also supported). A fast internet connection is required (possibly gigabit), and the web server must accept large POST requests (up to 20MB)
-* PHP 5.4 or newer (8.0 required for ISP and distance detection), a 64-bit version is strongly recommended
+* PHP 7.0 or newer. Use a 64-bit PHP branch that still receives security updates in production.
 * OpenSSL and its PHP module (this is usually installed automatically by most distros)
 * If you want to store test results (telemetry), one of the following:
   * MySQL/MariaDB and its PHP PDO module
@@ -87,7 +89,7 @@ __Important:__ The speed test needs write permissions in the installation folder
 
 #### ipinfo.io
 
-The speed test uses the [ipinfo.io](https://ipinfo.io) offline database to detect ISP and country (CC-BY-SA 4.0 license), enabled by default.
+The speed test uses the [ipinfo.io](https://ipinfo.io) offline database to detect ISP and country (CC-BY-SA 4.0 license), enabled by default on PHP 8.1 or newer.
 It's possible to use the full [ipinfo.io](https://ipinfo.io) API to detect distance from server as well. This is completely optional and can be enabled by obtaining an [access token](https://ipinfo.io) and putting it in `backend/getIP_ipInfo_apikey.php`. When this feature is enabled, the offline database will only be used as fallback.
 
 #### Telemetry and results sharing
@@ -187,7 +189,7 @@ This is the server that your users will first connect to. It hosts the UI, the J
 Requirements:
 
 * Apache 2 (nginx and IIS also supported). A fast connection is not mandatory, but is still recommended
-* PHP 5.4 or newer, a 64-bit version is strongly recommended
+* PHP 7.0 or newer. Use a 64-bit PHP branch that still receives security updates in production.
 * If you want to store test results (telemetry), one of the following:
   * MySQL/MariaDB and its PHP PDO module
   * PostgreSQL and its PHP PDO module
@@ -291,7 +293,7 @@ These are the servers that will actually be used to perform the test.
 Requirements:
 
 * Apache 2 (nginx and IIS also supported). A fast internet connection is required (possibly gigabit), and the web server must accept large POST requests (up to 20MB)
-* PHP 5.4 or newer (8.0 required for ISP and distance detection)
+* PHP 7.0 or newer. Use a PHP branch that still receives security updates in production.
 * OpenSSL and its PHP module (this is usually installed automatically by most distros)
 
 To install a backend, simply copy all the files in the `backend` folder to your backend server.
@@ -963,7 +965,6 @@ This is a configuration issue. Make a file called web.config in wwwroot and adap
 #### ID obfuscation doesn't work (incorrect output, blank results image)
 
 ID obfuscation only works on 64-bit PHP (requires PHP_INT_SIZE to be 8).
-Note that older versions of PHP 5 on Windows use PHP_INT_SIZE of 4, even if they're 64 bit. If you're in this situation, update your PHP install.
 
 Also, make sure that the web server has write permission on the `results` folder.
 
