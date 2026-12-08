@@ -41,6 +41,7 @@ services:
       #TELEMETRY: "false"
       #ENABLE_ID_OBFUSCATION: "false"
       #REDACT_IP_ADDRESSES: "false"
+      #DISABLE_SHOW_IP: "false"
       #PASSWORD:
       #GDPR_EMAIL: "privacy@example.com"
       #DISABLE_IPINFO: "false"
@@ -69,6 +70,7 @@ Here's a list of additional environment variables available in this mode:
 * __`ENABLE_ID_OBFUSCATION`__: When set to true with telemetry enabled, test IDs are obfuscated, to avoid exposing the database internal sequential IDs. Default value: `false`
 * __`OBFUSCATION_SALT`__: The salt string that is used to obfuscate the test IDs. The format should be a 2 byte hex string (e.g. `0x1234abcd`). If not specified, a random one will be generated.
 * __`REDACT_IP_ADDRESSES`__: When set to true with telemetry enabled, IP addresses and hostnames are redacted from the collected telemetry, for better privacy. Default value: `false`
+* __`DISABLE_SHOW_IP`__: When set to `true`, `getIP.php` reports no client IP address at all, which keeps internal addresses from leaking when the test runs behind a reverse proxy. The frontend then shows no IP and telemetry receives no address. Default value: `false`
 * __`DB_TYPE`__: When set to one of the supported DB-Backends it will use this instead of the default sqlite database backend. TELEMETRY has to be set to `true`. Also you have to create the database as described in [doc.md](doc.md#creating-the-database). Supported backend types are:
   * sqlite - no additional settings required
   * mysql, postgresql - set additional env-variables:

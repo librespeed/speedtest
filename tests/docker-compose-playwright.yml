@@ -93,6 +93,17 @@ services:
     ports:
       - "18188:8080"
 
+  standalone-no-ip:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      - MODE=standalone
+      - WEBPORT=8080
+      - DISABLE_SHOW_IP=true
+    ports:
+      - "18189:8080"
+
   dual:
     build:
       context: ..
