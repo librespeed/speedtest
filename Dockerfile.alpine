@@ -17,6 +17,9 @@ RUN apk add --quiet --no-cache \
     php-session \
     php-sqlite3
 
+RUN sed -i '/^[[:space:]]*LoadModule[[:space:]]\+status_module[[:space:]]/s/^/#/' /etc/apache2/httpd.conf && \
+    sed -i '/^<Location \/server-status>$/,/^<\/Location>$/d' /etc/apache2/conf.d/info.conf
+
 RUN ln -sf /dev/stdout /var/log/apache2/access.log && \
     ln -sf /dev/stderr /var/log/apache2/error.log
 
