@@ -18,6 +18,12 @@ test.describe('TITLE and TAGLINE special characters', () => {
     await expect(page.locator('h1').first()).toHaveText(specialTitle);
   });
 
+  test('stability page title and heading use TITLE', async ({ page }) => {
+    await page.goto(`${baseUrls.standaloneNew}/stability.html`);
+    await expect(page).toHaveTitle(`${specialTitle} - Stability Test`);
+    await expect(page.locator('h1').first()).toHaveText(`${specialTitle} - Stability Test`);
+  });
+
   test('modern page tagline renders apostrophe correctly', async ({ page }) => {
     await page.goto(`${baseUrls.standaloneApostrophe}/index-modern.html`);
     await expect(page.locator('main > p.tagline')).toHaveText(apostropheTagline);
