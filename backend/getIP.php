@@ -153,16 +153,6 @@ function getIspInfo_ipinfoOfflineDb($ip){
     ]);
 }
 
-// Deployments behind a reverse proxy can end up publishing internal addresses
-// through this endpoint, so let them opt out of reporting the client IP at all.
-function isShowIpDisabled(){
-    $value = getenv('DISABLE_SHOW_IP');
-    if (!is_string($value) || $value === '') {
-        return false;
-    }
-    return filter_var($value, FILTER_VALIDATE_BOOLEAN);
-}
-
 function formatResponse_simple($ip,$ispName=null){
     $processedString=$ip;
     if(is_string($ispName)){
@@ -184,10 +174,11 @@ header('Cache-Control: post-check=0, pre-check=0', false);
 header('Pragma: no-cache');
 
 $ip = getClientIp();
-//when the operator disables IP reporting, answer with an empty string so the
-//frontend shows nothing; note that telemetry collects the address separately,
-//so REDACT_IP_ADDRESSES stays the setting for keeping it out of the database
-if(isShowIpDisabled()){
+// Set HIDE_PROXY_IP to the reverse proxy's IP to avoid publishing that address.
+// Other client addresses and separately collected telemetry are unchanged.
+$proxyIp = getenv('HIDE_PROXY_IP');
+if(is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
+    inet_pton($ip) === inet_pton($proxyIp)){
     echo formatResponse_simple('');
 }elseif(isset($_GET['isp'])){
     //if the user requested the ISP info, we first try to fetch it using ipinfo.io (if there is no api key set it fails without sending data, it can also fail because of rate limiting or invalid responses), then we try with the offline db, if that also fails (or if ISP info was not requested) we just respond with the IP address
