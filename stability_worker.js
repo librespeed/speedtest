@@ -100,8 +100,8 @@ this.addEventListener("message", function (e) {
 
 function recordPing(instspd) {
   // guard against 0ms pings
-  if (instspd < 1) instspd = prevInstspd;
-  if (instspd < 1) instspd = 1;
+  if (instspd <= 0) instspd = prevInstspd;
+  if (instspd <= 0) instspd = 1;
 
   totalSamples++;
   currentPing = instspd;
@@ -169,12 +169,11 @@ function doPing() {
     return;
   }
 
-  const prevT = new Date().getTime();
+  const prevT = performance.now();
   xhr = new XMLHttpRequest();
   xhr.onload = function () {
     if (aborted || testState >= 4) return;
-    const now = new Date().getTime();
-    let instspd = now - prevT;
+    let instspd = performance.now() - prevT;
 
     if (settings.ping_allowPerformanceApi) {
       try {
