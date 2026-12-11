@@ -22,6 +22,7 @@ echo "USE_NEW_DESIGN: $USE_NEW_DESIGN"
 echo "SERVER_LIST_URL: $SERVER_LIST_URL"
 echo "WEBPORT: $WEBPORT"
 echo "REDACT_IP_ADDRESSES: $REDACT_IP_ADDRESSES"
+echo "CROSS_ORIGIN_ISOLATION: $CROSS_ORIGIN_ISOLATION"
 echo "DB_TYPE: $DB_TYPE"
 echo "ENABLE_ID_OBFUSCATION: $ENABLE_ID_OBFUSCATION"
 echo "GDPR_EMAIL: $GDPR_EMAIL"
@@ -237,6 +238,26 @@ if is_alpine; then
   chown -R apache /var/www/html/*
 else
   chown -R www-data /var/www/html/*
+fi
+
+# Cross-origin isolation gives the browser a finer timer (sub-0.1 ms ping)
+if is_alpine; then
+  coi_conf=/etc/apache2/conf.d/librespeed-coi.conf
+  headers_mod=modules/mod_headers.so
+else
+  coi_conf=/etc/apache2/conf-enabled/librespeed-coi.conf
+  headers_mod=/usr/lib/apache2/modules/mod_headers.so
+fi
+if [ "$CROSS_ORIGIN_ISOLATION" == "true" ]; then
+  cat >"$coi_conf" <<EOF
+<IfModule !headers_module>
+  LoadModule headers_module $headers_mod
+</IfModule>
+Header always set Cross-Origin-Opener-Policy "same-origin"
+Header always set Cross-Origin-Embedder-Policy "require-corp"
+EOF
+else
+  rm -f "$coi_conf"
 fi
 
 # Allow selection of Apache port for network_mode: host
