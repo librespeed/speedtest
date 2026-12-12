@@ -83,6 +83,26 @@ The stability test can target the local LibreSpeed backend, one of the configure
 A docker image is available on [GitHub](https://github.com/librespeed/speedtest/pkgs/container/speedtest), check our [docker documentation](doc_docker.md) for more info about it.
 The image is built every week to include an updated version of the ipinfo-DB used for ISP detection. Also this ensures, that the latest security patches in PHP are installed. Therefore we recommend to use the `latest` image.
 
+## Kubernetes
+
+The Helm chart requires Kubernetes 1.28 or newer. It deploys one standalone LibreSpeed replica with telemetry disabled and an internal ClusterIP service on port 8080. Bundled ingress and persistent telemetry are deferred to future chart releases.
+
+Install the published chart with Helm.
+
+```sh
+helm upgrade --install librespeed oci://ghcr.io/librespeed/charts/librespeed --version 0.1.0
+```
+
+To install from a checkout, fetch the locked chart dependency first.
+
+```sh
+helm dependency build charts/librespeed
+helm upgrade --install librespeed charts/librespeed
+```
+
+Run `kubectl port-forward service/librespeed 8080:8080` and open <http://localhost:8080>.
+See the [chart README](charts/librespeed/README.md) for image and resource overrides.
+
 ## Go backend
 
 A Go implementation is available in the [`speedtest-go`](https://github.com/librespeed/speedtest-go) repo, maintained by [Maddie Zhan](https://github.com/maddie).
