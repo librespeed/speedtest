@@ -254,7 +254,7 @@ if [ "$CROSS_ORIGIN_ISOLATION" == "true" ]; then
   LoadModule headers_module $headers_mod
 </IfModule>
 Header always set Cross-Origin-Opener-Policy "same-origin"
-Header always set Cross-Origin-Embedder-Policy "require-corp"
+Header always set Cross-Origin-Embedder-Policy "credentialless"
 EOF
 else
   rm -f "$coi_conf"
