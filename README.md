@@ -64,6 +64,8 @@ A command line client is available [here](https://github.com/librespeed/speedtes
 
 A .NET client library is available in the [`LibreSpeed.NET`](https://github.com/Memphizzz/LibreSpeed.NET) repo ([NuGet](https://www.nuget.org/packages/LibreSpeed.NET)), maintained by [MemphiZ](https://github.com/Memphizzz).
 
+[NetPace](https://github.com/FrankRay78/NetPace) is a cross-platform speed test CLI and .NET library ([NuGet](https://www.nuget.org/packages/NetPace.Core)) that can test against your own LibreSpeed server with `netpace --provider librespeed --server-url <address>`, maintained by [FrankRay78](https://github.com/FrankRay78).
+
 ## Development
 
 If you want to contribute or develop with LibreSpeed, see [DEVELOPMENT.md](DEVELOPMENT.md) for information about using npm for development tasks, linting, and formatting.
