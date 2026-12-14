@@ -4,7 +4,7 @@ See the [project README](https://github.com/librespeed/speedtest#kubernetes) for
 
 ## Overrides
 
-Save overrides in a values file and pass it to the install command with `-f my-values.yaml`. The chart uses the [bjw-s app-template values structure](https://bjw-s-labs.github.io/helm-charts/docs/app-template/) under the `app-template` key. The default image is `ghcr.io/librespeed/speedtest:6.3.2`, and the default chart leaves resource requests and limits unset.
+Save overrides in a values file and pass it to the install command with `-f my-values.yaml`. The chart uses the [bjw-s app-template values structure](https://bjw-s-labs.github.io/helm-charts/docs/app-template/) under the `app-template` key. The default image is `ghcr.io/librespeed/speedtest:6.3.3`, and the default chart leaves resource requests and limits unset.
 
 ```yaml
 app-template:
@@ -14,7 +14,7 @@ app-template:
         app:
           image:
             repository: ghcr.io/librespeed/speedtest
-            tag: "6.3.2-alpine"
+            tag: "6.3.3-alpine"
           resources:
             requests:
               cpu: 100m

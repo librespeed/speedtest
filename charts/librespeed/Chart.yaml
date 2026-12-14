@@ -3,7 +3,7 @@ name: librespeed
 description: A lightweight, self-hosted internet speed test
 type: application
 version: 0.1.0
-appVersion: "6.3.2"
+appVersion: "6.3.3"
 kubeVersion: ">=1.28.0-0"
 home: https://librespeed.org
 sources:
