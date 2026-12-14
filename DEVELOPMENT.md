@@ -57,10 +57,12 @@ npm run validate
 
 ### Testing
 
-Currently, there are no automated tests configured:
+Run the standalone PHP regression tests from the repository root. The backend
+regression test requires PDO SQLite.
 
 ```bash
-npm run test
+php tests/php/get-ip-proxy.php
+php tests/php/backend-regressions.php
 ```
 
 ### Docker

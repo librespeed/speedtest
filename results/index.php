@@ -23,7 +23,7 @@ const C_PANEL_EDGE = [42, 32, 64];
  * Read literal hex overrides from top-level :root rules in the host's theme.
  * The defaults match frontend/styling/colors.css.
  */
-function modernImagePalette()
+function modernImagePalette(): array
 {
     $palette = [
         '--background-backup-color' => [14, 7, 32],
@@ -90,12 +90,12 @@ function tryFont($name)
 }
 
 /**
- * @param int|float $d
- *
- * @return string
+ * @param int|float|string|null $d
  */
-function format($d)
+function format($d): string
 {
+    $d = (float) $d;
+
     if ($d < 10) {
         return number_format($d, 2, '.', '');
     }
@@ -122,7 +122,7 @@ function format($d)
  *
  * @return string
  */
-function formatTimestamp($timestamp)
+function formatTimestamp($timestamp): string
 {
     return preg_replace('/(:\d{2})\.\d+/', '$1', (string) $timestamp);
 }
@@ -138,7 +138,7 @@ function formatTimestamp($timestamp)
  *
  * @return array{0: string, 1: string}
  */
-function splitTimestamp($timestamp)
+function splitTimestamp($timestamp): array
 {
     $timestamp = formatTimestamp($timestamp);
     $t = strtotime($timestamp);
@@ -340,16 +340,14 @@ function trackedText($im, $x, $y, $size, $font, $color, $string, $tracking, $ali
 /**
  * Fills a polygon on both supported PHP majors.
  *
- * imagefilledpolygon() took a point count until PHP 8.0, which deprecated it
- * and made the parameter optional. The backend already relies on the null
- * coalescing operator, so PHP 7 is the floor to keep working here.
+ * GD on PHP 7 requires an explicit point count.
  *
  * @param resource|GdImage $im
  * @param int[]            $points
  *
  * @return void
  */
-function filledPolygon($im, $points, $color)
+function filledPolygon($im, array $points, int $color)
 {
     if (PHP_VERSION_ID >= 80000) {
         imagefilledpolygon($im, $points, $color);
@@ -357,7 +355,7 @@ function filledPolygon($im, $points, $color)
         return;
     }
 
-    imagefilledpolygon($im, $points, count($points) / 2, $color);
+    imagefilledpolygon($im, $points, intdiv(count($points), 2), $color);
 }
 
 /**
@@ -460,12 +458,7 @@ function fitText($text, $font, $size, $maxWidth)
     return implode('', $chars).'…';
 }
 
-/**
- * @param array $speedtest
- *
- * @return array
- */
-function formatSpeedtestDataForImage($speedtest)
+function formatSpeedtestDataForImage(array $speedtest): array
 {
     $speedtest['dl'] = format($speedtest['dl']);
     $speedtest['ul'] = format($speedtest['ul']);
@@ -476,7 +469,7 @@ function formatSpeedtestDataForImage($speedtest)
     // The classic design prints the timestamp whole rather than split in two.
     $speedtest['timestamp'] = formatTimestamp($speedtest['timestamp']);
 
-    $ispinfo = json_decode($speedtest['ispinfo'], true)['processedString'];
+    $ispinfo = json_decode($speedtest['ispinfo'] ?? '', true)['processedString'] ?? '';
     $dash = strpos($ispinfo, '-');
     if ($dash !== false) {
         $ispinfo = substr($ispinfo, $dash + 2);
@@ -499,7 +492,7 @@ function formatSpeedtestDataForImage($speedtest)
  *
  * @return void
  */
-function drawModernImage($speedtest)
+function drawModernImage(array $speedtest)
 {
     $data = formatSpeedtestDataForImage($speedtest);
     $palette = modernImagePalette();
@@ -630,7 +623,7 @@ function drawModernImage($speedtest)
     imagesavealpha($out, true);
     imagefilledrectangle($out, 0, 0, WIDTH, HEIGHT, imagecolorallocatealpha($out, 0, 0, 0, 127));
     imagecopyresampled($out, $im, 0, 0, 0, 0, WIDTH, HEIGHT, $W, $H);
-    imagedestroy($im);
+    unset($im);
 
     header('Content-Type: image/png');
     imagepng($out);
@@ -647,7 +640,7 @@ function drawModernImage($speedtest)
  *
  * @return void
  */
-function drawClassicImage($speedtest)
+function drawClassicImage(array $speedtest)
 {
     // format values for the image
     $data = formatSpeedtestDataForImage($speedtest);
@@ -801,10 +794,11 @@ function drawClassicImage($speedtest)
  *
  * @return string
  */
-function resultImageStyle()
+function resultImageStyle(): string
 {
-    if (isset($_GET['style'])) {
-        $style = strtolower(trim((string) $_GET['style']));
+    $style = $_GET['style'] ?? '';
+    if (is_string($style)) {
+        $style = strtolower(trim($style));
         if ('modern' === $style) {
             return 'modern';
         }
@@ -814,14 +808,14 @@ function resultImageStyle()
     }
 
     $config = json_decode((string) @file_get_contents(__DIR__.'/../config.json'), true);
-    if (is_array($config) && isset($config['useNewDesign']) && true === $config['useNewDesign']) {
+    if (true === ($config['useNewDesign'] ?? false)) {
         return 'modern';
     }
 
     return 'classic';
 }
 
-$speedtest = getSpeedtestUserById($_GET['id']);
+$speedtest = getSpeedtestUserById($_GET['id'] ?? null);
 if (!is_array($speedtest)) {
     exit(1);
 }

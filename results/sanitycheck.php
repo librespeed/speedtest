@@ -35,16 +35,6 @@ if(extension_loaded('gd')){
 ?>
 </td><td>Used to render result images.</td></tr>
 
-<tr><td>openssl</td><td>
-<?php
-if(extension_loaded('openssl')){
-	echo $pass;
-} else {
-	echo $failed;
-}
-?>
-</td><td></td></tr>
-
 <tr><td>pdo_sqlsrv</td><td>
 <?php
 if(!isset($db_type) || $db_type != 'mssql'){
@@ -114,11 +104,8 @@ if(!isset($db_type) || $db_type != 'postgresql'){
 	$ip = getClientIp();
 	$ispinfo="";
 	$extra='{"DBTest":"This is a simple test of the database.  No speed test was done."}';
-	$ua = $_SERVER['HTTP_USER_AGENT'];
-	$lang = '';
-	if (isset($_SERVER['HTTP_ACCEPT_LANGUAGE'])) {
-		$lang = $_SERVER['HTTP_ACCEPT_LANGUAGE'];
-	}
+	$ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+	$lang = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
 
 	$dl=$ul=$ping=$jitter="";
 	$log="";

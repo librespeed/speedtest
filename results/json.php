@@ -6,12 +6,12 @@ header('Content-Type: application/json; charset=utf-8');
 require_once 'telemetry_db.php';
 
 /**
- * @param int|float $d
- *
- * @return string
+ * @param int|float|string|null $d
  */
-function format($d)
+function format($d): string
 {
+    $d = (float) $d;
+
     if ($d < 10) {
         return number_format($d, 2, '.', '');
     }
@@ -22,21 +22,15 @@ function format($d)
     return number_format($d, 0, '.', '');
 }
 
-/**
- * @param array $speedtest
- *
- * @return array
- */
-function formatSpeedtestData($speedtest)
+function formatSpeedtestData(array $speedtest): array
 {
     // format values for the image
     $speedtest['dl'] = format($speedtest['dl']);
     $speedtest['ul'] = format($speedtest['ul']);
     $speedtest['ping'] = format($speedtest['ping']);
     $speedtest['jitter'] = format($speedtest['jitter']);
-    $speedtest['timestamp'] = $speedtest['timestamp'];
 
-    $ispinfo = json_decode($speedtest['ispinfo'], true)['processedString'];
+    $ispinfo = json_decode($speedtest['ispinfo'] ?? '', true)['processedString'] ?? '';
     $dash = strpos($ispinfo, '-');
     if ($dash !== false) {
         $ispinfo = substr($ispinfo, $dash + 2);
@@ -53,10 +47,17 @@ function formatSpeedtestData($speedtest)
     return $speedtest;
 }
 
-$speedtest = getSpeedtestUserById($_GET['id']);
+$speedtest = getSpeedtestUserById($_GET['id'] ?? null);
 if (!is_array($speedtest)) {
     echo '{}';
 } else {
     $speedtest = formatSpeedtestData($speedtest);
-    echo json_encode(array('timestamp'=>$speedtest['timestamp'],'download'=>$speedtest['dl'],'upload'=>$speedtest['ul'],'ping'=>$speedtest['ping'],'jitter'=>$speedtest['jitter'],'ispinfo'=>$speedtest['ispinfo']));
+    echo json_encode([
+        'timestamp' => $speedtest['timestamp'],
+        'download' => $speedtest['dl'],
+        'upload' => $speedtest['ul'],
+        'ping' => $speedtest['ping'],
+        'jitter' => $speedtest['jitter'],
+        'ispinfo' => $speedtest['ispinfo'],
+    ]);
 }

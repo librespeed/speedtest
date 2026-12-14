@@ -2,12 +2,12 @@
 
 require_once 'idObfuscation.php';
 
-define('TELEMETRY_SETTINGS_FILE', 'telemetry_settings.php');
+const TELEMETRY_SETTINGS_FILE = 'telemetry_settings.php';
 
 /**
- * @return PDO|false
+ * @return PDO|string|false
  */
-function getPdo($returnErrorMessage = false)
+function getPdo(bool $returnErrorMessage = false)
 {
     if (
         !file_exists(TELEMETRY_SETTINGS_FILE)
@@ -60,10 +60,11 @@ function getPdo($returnErrorMessage = false)
                 .'server='.$MsSql_server
                 .';Database='.$MsSql_databasename;
 			
-			if($MsSql_TrustServerCertificate === true){
+			$trustServerCertificate = $MsSql_TrustServerCertificate ?? null;
+			if($trustServerCertificate === true){
 				$dsn = $dsn . ';TrustServerCertificate=1';
 			}
-			if($MsSql_TrustServerCertificate === false){
+			if($trustServerCertificate === false){
 				$dsn = $dsn . ';TrustServerCertificate=0';
 			}
 			
@@ -174,22 +175,17 @@ function getPdo($returnErrorMessage = false)
     return false;
 }
 
-/**
- * @return bool
- */
-function isObfuscationEnabled()
+function isObfuscationEnabled(): bool
 {
     require TELEMETRY_SETTINGS_FILE;
 
-    return
-        isset($enable_id_obfuscation)
-        && true === $enable_id_obfuscation;
+    return true === ($enable_id_obfuscation ?? false);
 }
 
 /**
- * @return string|false returns the id of the inserted column or false on error if returnErrorMessage is false or a error message if returnErrorMessage is true
+ * @return string|false|Exception The inserted ID, or false or an exception on error
  */
-function insertSpeedtestUser($ip, $ispinfo, $extra, $ua, $lang, $dl, $ul, $ping, $jitter, $log, $returnExceptionOnError = false)
+function insertSpeedtestUser($ip, $ispinfo, $extra, $ua, $lang, $dl, $ul, $ping, $jitter, $log, bool $returnExceptionOnError = false)
 {
     $pdo = getPdo();
     if (!($pdo instanceof PDO)) {
@@ -224,16 +220,21 @@ function insertSpeedtestUser($ip, $ispinfo, $extra, $ua, $lang, $dl, $ul, $ping,
 }
 
 /**
- * @param int|string $id
+ * @param int|string|null $id
  *
- * @return array|null|false|exception returns the speedtest data as array, null
- *                          if no data is found for the given id or
- *                          false or an exception if there was an error (based on returnExceptionOnError)
+ * @return array|null|false|Exception returns the speedtest data as array, null
+ *                          if no data is found for the given id, false for invalid
+ *                          input, or false or an exception on a database error
+ *                          (based on returnExceptionOnError)
  *
  * @throws RuntimeException
  */
-function getSpeedtestUserById($id,$returnExceptionOnError = false)
+function getSpeedtestUserById($id, bool $returnExceptionOnError = false)
 {
+    if ((!is_string($id) && !is_int($id)) || $id === '') {
+        return false;
+    }
+
     $pdo = getPdo();
     if (!($pdo instanceof PDO)) {
 		if($returnExceptionOnError){

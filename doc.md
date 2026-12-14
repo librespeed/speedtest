@@ -49,7 +49,6 @@ Server side, you'll need:
 
 * Apache 2 (nginx and IIS also supported). A fast internet connection is required (possibly gigabit), and the web server must accept large POST requests (up to 20MB)
 * PHP 7.0 or newer. Use a 64-bit PHP branch that still receives security updates in production.
-* OpenSSL and its PHP module (this is usually installed automatically by most distros)
 * If you want to store test results (telemetry), one of the following:
   * MySQL/MariaDB and its PHP PDO module
   * PostgreSQL and its PHP PDO module
@@ -91,7 +90,7 @@ __Important:__ The speed test needs write permissions in the installation folder
 #### ipinfo.io
 
 The speed test uses the [ipinfo.io](https://ipinfo.io) offline database to detect ISP and country (CC-BY-SA 4.0 license), enabled by default on PHP 8.1 or newer.
-It's possible to use the full [ipinfo.io](https://ipinfo.io) API to detect distance from server as well. This is completely optional and can be enabled by obtaining an [access token](https://ipinfo.io) and putting it in `backend/getIP_ipInfo_apikey.php`. When this feature is enabled, the offline database will only be used as fallback.
+To detect distance from the server with the optional [ipinfo.io](https://ipinfo.io) API, enable PHP's OpenSSL extension for HTTPS requests and put an [access token](https://ipinfo.io) in `backend/getIP_ipInfo_apikey.php`. When this feature is enabled, the offline database will only be used as fallback.
 
 #### Telemetry and results sharing
 
@@ -295,7 +294,6 @@ Requirements:
 
 * Apache 2 (nginx and IIS also supported). A fast internet connection is required (possibly gigabit), and the web server must accept large POST requests (up to 20MB)
 * PHP 7.0 or newer. Use a PHP branch that still receives security updates in production.
-* OpenSSL and its PHP module (this is usually installed automatically by most distros)
 
 To install a backend, simply copy all the files in the `backend` folder to your backend server.
 
@@ -763,9 +761,9 @@ See the code for more implementation details.
 
 #### `garbage.php`
 
-Uses OpenSSL to generate a stream of incompressible garbage data for the download test.
+Uses PHP's built-in `random_bytes()` to generate incompressible data for the download test.
 
-If accepts a `ckSize` GET parameter, which specifies how much garbage data to generate in megabytes (4-1024).
+The optional `ckSize` GET parameter sets the response size in MiB, from 1 to 1024. The default is 4 MiB.
 
 #### `empty.php`
 
@@ -908,7 +906,7 @@ These are the most common issues reported by users, and how to fix them. If you 
 
 Are garbage.php and empty.php (or your replacements) reachable?
 Press F12, select network and start the test. Do you see errors? (cancelled requests are not errors)
-If a small download starts, open it in a text editor. Does it say it's missing openssl_random_pseudo_bytes()? In this case, install OpenSSL (this is usually included when you install Apache and PHP on most distros).
+If the download response contains a PHP error, check the server logs and verify that the web server runs PHP 7.0 or newer.
 
 #### Upload test is inaccurate, and/or I see lag spikes
 
