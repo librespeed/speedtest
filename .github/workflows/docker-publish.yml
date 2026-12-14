@@ -37,6 +37,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Run PHP regression tests
+        run: |
+          docker run --rm -v "$PWD:/app:ro" -w /app php:8-cli sh -ec '
+            php tests/php/get-ip-proxy.php
+            php tests/php/backend-regressions.php
+          '
+
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
