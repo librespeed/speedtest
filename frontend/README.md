@@ -46,9 +46,13 @@ page, so changing them has no effect.
 
 The logo is `images/logo.svg`; put your own file at that path. The favicon is `images/favicon.svg`.
 
-What the theme cannot reach: the colors written inside the SVG files (the logo and the favicon gradient, the chevron and
-the close button), the `theme-color` of the page and of `manifest.webmanifest`, and the image that is made for sharing
-a result (`results/index.php`). Change those files themselves if you need them to match.
+Modern shared result images use `--theme-green`, `--theme-pink`, `--background-backup-color`, `--primary-text-color`, and
+`--secondary-text-color` from `theme.css` when they are set as `#RGB` or `#RRGGBB` colors in a top-level `:root` rule.
+Missing values and other color formats fall back to the default image palette.
+Modern result images also use the frontend's Inter font family, bundled as static TTF files for PHP GD.
+
+Edit the SVG files directly to customize their colors (the logo, favicon, chevron and close button). Set the browser
+`theme-color` in the page and `manifest.webmanifest`.
 
 This applies to the modern design only. The classic design and the stability page have their own styles.
 

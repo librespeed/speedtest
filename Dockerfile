@@ -22,7 +22,7 @@ COPY backend/ /speedtest/backend
 COPY frontend/ /speedtest/frontend
 
 COPY results/*.php /speedtest/results/
-COPY results/*.ttf /speedtest/results/
+COPY results/*.ttf results/Inter-OFL.txt /speedtest/results/
 
 COPY design-switch.js speedtest.js speedtest_worker.js stability_worker.js /speedtest/
 COPY index.html /speedtest/

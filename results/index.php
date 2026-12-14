@@ -16,15 +16,59 @@ const SS = 3;
 const WIDTH = 800;
 const HEIGHT = 480;
 
-// Palette taken from frontend/styling/colors.css, so the image matches the
-// modern frontend rather than inventing a second look for the same project.
-const C_CARD = [14, 7, 32];         // --background-backup-color
 const C_PANEL = [23, 16, 42];
 const C_PANEL_EDGE = [42, 32, 64];
-const C_TEXT = [255, 255, 255];     // --primary-text-color
-const C_TEXT_DIM = [137, 133, 145]; // --secondary-text-color
-const C_DOWNLOAD = [92, 249, 253];  // --theme-green
-const C_UPLOAD = [214, 59, 198];    // --theme-pink
+
+/**
+ * Read literal hex overrides from top-level :root rules in the host's theme.
+ * The defaults match frontend/styling/colors.css.
+ */
+function modernImagePalette()
+{
+    $palette = [
+        '--background-backup-color' => [14, 7, 32],
+        '--primary-text-color' => [255, 255, 255],
+        '--secondary-text-color' => [137, 133, 145],
+        '--theme-green' => [92, 249, 253],
+        '--theme-pink' => [214, 59, 198],
+    ];
+    $css = @file_get_contents(__DIR__.'/../frontend/styling/theme.css');
+    if (false === $css) {
+        return $palette;
+    }
+
+    $css = preg_replace('~/\*.*?\*/~s', '', $css);
+    $parts = preg_split('/([{}])/', $css, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $values = [];
+    $depth = 0;
+    for ($i = 1; $i < count($parts); $i += 2) {
+        if ('{' === $parts[$i]) {
+            if (0 === $depth && ':root' === trim($parts[$i - 1])) {
+                foreach (explode(';', $parts[$i + 1]) as $declaration) {
+                    $pair = explode(':', $declaration, 2);
+                    if (2 === count($pair)) {
+                        $values[trim($pair[0])] = trim($pair[1]);
+                    }
+                }
+            }
+            ++$depth;
+        } else {
+            --$depth;
+        }
+    }
+
+    foreach ($values as $name => $value) {
+        if (isset($palette[$name]) && preg_match('/^#([a-f0-9]{3}|[a-f0-9]{6})$/iD', $value, $match)) {
+            $hex = $match[1];
+            if (3 === strlen($hex)) {
+                $hex = preg_replace('/./', '$0$0', $hex);
+            }
+            $palette[$name] = array_map('hexdec', str_split($hex, 2));
+        }
+    }
+
+    return $palette;
+}
 
 /**
  * @param string $name
@@ -458,6 +502,9 @@ function formatSpeedtestDataForImage($speedtest)
 function drawModernImage($speedtest)
 {
     $data = formatSpeedtestDataForImage($speedtest);
+    $palette = modernImagePalette();
+    $download = $palette['--theme-green'];
+    $upload = $palette['--theme-pink'];
 
     $W = WIDTH * SS;
     $H = HEIGHT * SS;
@@ -467,14 +514,14 @@ function drawModernImage($speedtest)
     imagefilledrectangle($im, 0, 0, $W, $H, imagecolorallocatealpha($im, 0, 0, 0, 127));
     imagealphablending($im, true);
 
-    $FONT_BOLD = tryFont('OpenSans-Semibold');
-    $FONT_LIGHT = tryFont('OpenSans-Light');
+    $FONT_BOLD = tryFont(__DIR__.'/Inter-Bold.ttf') ?? tryFont('OpenSans-Semibold');
+    $FONT_LIGHT = tryFont(__DIR__.'/Inter-Light.ttf') ?? tryFont('OpenSans-Light');
 
-    $card = col($im, C_CARD);
+    $card = col($im, $palette['--background-backup-color']);
     $panelFill = col($im, C_PANEL);
     $panelEdge = col($im, C_PANEL_EDGE);
-    $white = col($im, C_TEXT);
-    $dim = col($im, C_TEXT_DIM);
+    $textColor = col($im, $palette['--primary-text-color']);
+    $dim = col($im, $palette['--secondary-text-color']);
 
     // the whole canvas is the card, with rounded corners over transparency so
     // it sits on any page background
@@ -484,7 +531,7 @@ function drawModernImage($speedtest)
 
     // ---- header -------------------------------------------------------
     $headerBaseline = 46 * SS;
-    text($im, $M, $headerBaseline, 21 * SS, $FONT_BOLD, $white, 'LibreSpeed');
+    text($im, $M, $headerBaseline, 21 * SS, $FONT_BOLD, $textColor, 'LibreSpeed');
     trackedText($im, $W / 2, $headerBaseline - 4 * SS, 10 * SS, $FONT_BOLD, $dim, 'INTERNET SPEED TEST', 3 * SS, 'center');
 
     $family = $data['family'];
@@ -494,9 +541,9 @@ function drawModernImage($speedtest)
         $chipH = 26 * SS;
         $chipX = $W - $M - $chipW;
         $chipY = $headerBaseline - 19 * SS;
-        roundedRect($im, $chipX, $chipY, $chipX + $chipW, $chipY + $chipH, $chipH / 2, col($im, C_DOWNLOAD, 100));
+        roundedRect($im, $chipX, $chipY, $chipX + $chipW, $chipY + $chipH, $chipH / 2, col($im, $download, 100));
         roundedRect($im, $chipX + SS, $chipY + SS, $chipX + $chipW - SS, $chipY + $chipH - SS, $chipH / 2 - SS, $card);
-        text($im, $chipX + $chipW / 2, $chipY + 18 * SS, 11 * SS, $FONT_BOLD, col($im, C_DOWNLOAD), $family, 'center');
+        text($im, $chipX + $chipW / 2, $chipY + 18 * SS, 11 * SS, $FONT_BOLD, col($im, $download), $family, 'center');
     }
 
     // ---- download and upload -----------------------------------------
@@ -507,8 +554,8 @@ function drawModernImage($speedtest)
     $radius = 14 * SS;
 
     $columns = [
-        [$M, $data['dl'], 'DOWNLOAD', C_DOWNLOAD, true],
-        [$M + $panelW + $gap, $data['ul'], 'UPLOAD', C_UPLOAD, false],
+        [$M, $data['dl'], 'DOWNLOAD', $download, true],
+        [$M + $panelW + $gap, $data['ul'], 'UPLOAD', $upload, false],
     ];
 
     foreach ($columns as list($x1, $value, $label, $rgb, $down)) {
@@ -524,7 +571,7 @@ function drawModernImage($speedtest)
         directionBadge($im, $groupX + $badgeR, $panelTop + 46 * SS, $badgeR, $rgb, $down);
         trackedText($im, $groupX + 2 * $badgeR + 14 * SS, $panelTop + 52 * SS, 13 * SS, $FONT_BOLD, col($im, $rgb), $label, 2.5 * SS);
 
-        text($im, $x1 + $panelW / 2, $panelTop + 140 * SS, 58 * SS, $FONT_LIGHT, $white, $value, 'center');
+        text($im, $x1 + $panelW / 2, $panelTop + 140 * SS, 58 * SS, $FONT_LIGHT, $textColor, $value, 'center');
         text($im, $x1 + $panelW / 2, $panelTop + 178 * SS, 19 * SS, $FONT_LIGHT, $dim, 'Mbps', 'center');
     }
 
@@ -537,8 +584,8 @@ function drawModernImage($speedtest)
     imageline($im, (int) $mid, (int) ($pjTop + 18 * SS), (int) $mid, (int) ($pjBottom - 18 * SS), $panelEdge);
 
     $metrics = [
-        [$M, $data['ping'], 'PING', C_DOWNLOAD, false],
-        [$mid, $data['jitter'], 'JITTER', C_UPLOAD, true],
+        [$M, $data['ping'], 'PING', $download, false],
+        [$mid, $data['jitter'], 'JITTER', $upload, true],
     ];
 
     foreach ($metrics as list($half, $value, $label, $rgb, $wave)) {
@@ -549,7 +596,7 @@ function drawModernImage($speedtest)
 
         $tx = $cx + $badgeR + 18 * SS;
         trackedText($im, $tx, $cy - 12 * SS, 11 * SS, $FONT_BOLD, col($im, $rgb), $label, 2.5 * SS);
-        $vw = text($im, $tx, $cy + 25 * SS, 29 * SS, $FONT_LIGHT, $white, $value);
+        $vw = text($im, $tx, $cy + 25 * SS, 29 * SS, $FONT_LIGHT, $textColor, $value);
         text($im, $tx + $vw + 7 * SS, $cy + 25 * SS, 14 * SS, $FONT_LIGHT, $dim, 'ms');
     }
 
@@ -563,7 +610,7 @@ function drawModernImage($speedtest)
     $wmX = $W - $M - 22 * SS;
 
     $isp = fitText($data['ispinfo'], $FONT_BOLD, 15 * SS, $wmX - $wmW - $fx - 20 * SS);
-    text($im, $fx, $fTop + 30 * SS, 15 * SS, $FONT_BOLD, $white, $isp);
+    text($im, $fx, $fTop + 30 * SS, 15 * SS, $FONT_BOLD, $textColor, $isp);
 
     $stamp = trim($data['date'].('' === $data['time'] ? '' : '   '.$data['time']));
     $sw = text($im, $fx, $fTop + 56 * SS, 12 * SS, $FONT_LIGHT, $dim, $stamp);
@@ -575,7 +622,7 @@ function drawModernImage($speedtest)
         text($im, $cx, $fTop + 56 * SS, 12 * SS, $FONT_LIGHT, $dim, $client);
     }
 
-    text($im, $wmX, $fTop + 48 * SS, 15 * SS, $FONT_BOLD, col($im, C_TEXT_DIM), 'LibreSpeed', 'right');
+    text($im, $wmX, $fTop + 48 * SS, 15 * SS, $FONT_BOLD, $dim, 'LibreSpeed', 'right');
 
     // ---- scale down ----------------------------------------------------
     $out = imagecreatetruecolor(WIDTH, HEIGHT);
