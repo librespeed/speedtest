@@ -223,15 +223,16 @@ function insertSpeedtestUser($ip, $ispinfo, $extra, $ua, $lang, $dl, $ul, $ping,
  * @param int|string|null $id
  *
  * @return array|null|false|Exception returns the speedtest data as array, null
- *                          if no data is found for the given id or
- *                          false or an exception if there was an error (based on returnExceptionOnError)
+ *                          if no data is found for the given id, false for invalid
+ *                          input, or false or an exception on a database error
+ *                          (based on returnExceptionOnError)
  *
  * @throws RuntimeException
  */
 function getSpeedtestUserById($id, bool $returnExceptionOnError = false)
 {
     if ((!is_string($id) && !is_int($id)) || $id === '') {
-        return null;
+        return false;
     }
 
     $pdo = getPdo();
