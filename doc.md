@@ -19,16 +19,17 @@ __Features:__
 * Multiple Points of Test (optional)
 
 __Browser support:__
-The test supports any browser that supports XHR Level 2 and Web Workers. JavaScript must be enabled.
+The test requires JavaScript, XHR Level 2, and Web Workers with `performance.now()`.
 
 The following browsers are officially supported:
 
-* Internet Explorer 11
 * Microsoft Edge (last 2 versions)
 * Mozilla Firefox (latest ESR and last 2 versions)
 * Google Chrome and other Chromium-based browsers (last 2 versions)
 * Apple Safari (last 2 versions)
 * Opera (last 2 versions)
+
+Internet Explorer 11 is no longer supported. It accounted for 0.02% of browser observations in November 2026 in [W3Counter's global sample](https://www.w3counter.com/globalstats.php?month=11&year=2026).
 
 Client side, the test can use up to 500MB of RAM on very fast connections.
 
@@ -478,7 +479,7 @@ __Advanced parameters:__ (Seriously, don't change these unless you know what you
 * __xhr_ul_blob_megabytes__: size in megabytes of the blobs sent during the upload test
   * Default: `20`
   * Default override: 4 on Chromium-based mobile browsers (limitation introduced around version 65). This will be forced
-  * Default override: IE11 and Edge currently use a different method for the upload test. This parameter is ignored
+  * This parameter is ignored when the upload test uses the small-blob workaround
 * __xhr_multistreamDelay__: how long should the multiple streams be delayed (in ms)
   * Default: `300`
   * Recommended: `>=100`, `<=700`
@@ -739,7 +740,7 @@ To keep track of the amount of transferred data, the XHR Level 2 `upload.onprogr
 
 This test has a couple of complications:
 
-* Some browsers don't have a working `upload.onprogress` event. For this, we use a small blobs instead of a large one and we keep track of progress using the `onload` event. This is referred to as IE11 Workaround. Browsers that expose no usable `xhr.upload` object, such as IE11, select it automatically through feature detection. Some versions of Edge and the PlayStation 4 browser do have an `xhr.upload` object whose events never fire, which feature detection cannot see, so those two are still matched by user agent. Safari is __not__ affected and uses the regular, more accurate upload test
+* If `xhr.upload` is unavailable, the test sends small blobs and tracks progress with `onload`. It also uses this workaround for legacy Edge and the PlayStation 4 browser, where `xhr.upload` exists but its events may never fire.
 * When `mpot` is set to `true`, an empty request must first be sent in order to load the CORS headers before the test can start
 
 See the code for more implementation details.
@@ -975,12 +976,6 @@ Also, make sure that the web server has write permission on the `results` folder
 ### General
 
 * The ping/jitter test is measured by seeing how long it takes for an empty XHR to complete. It is not an actual ICMP ping. Different browsers may also show different results, especially on very fast connections on slow devices.
-
-### IE specific
-
-* The upload test is not precise on very fast connections with high latency (will probably be fixed by Edge 17)
-* On IE11, a same origin policy error is erroneously triggered under unknown conditions. Seems to be related to running the test from unusual URLs like a top level domain (for instance <http://abc/speedtest>). These are bugs in IE11's implementation of the same origin policy, not in the speed test itself.
-* On IE11, under unknown circumstances, on some systems the test can only be run once, after which speedtest_worker.js will not be loaded by IE until the browser is restarted. This is a rare bug in IE11.
 
 ### Firefox specific
 
