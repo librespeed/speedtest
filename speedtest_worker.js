@@ -66,7 +66,7 @@ let settings = {
 	telemetry_level: 0, // 0=disabled, 1=basic (results only), 2=full (results and timing) 3=debug (results+log)
 	url_telemetry: "results/telemetry.php", // path to the script that adds telemetry data to the database
 	telemetry_extra: "", //extra data that can be passed to the telemetry through the settings
-    forceIE11Workaround: false //when set to true, it will force the IE11 upload test on all browsers. Debug only
+	forceSmallUploads: false // Use 256 KiB requests even when upload progress events are available.
 };
 
 let xhr = null; // array of currently active xhr requests
@@ -148,15 +148,15 @@ this.addEventListener("message", function(e) {
 				}
 			}
 			if (/Edge.(\d+\.\d+)/i.test(ua)) {
-				if (typeof s.forceIE11Workaround === "undefined") {
+				if (typeof s.forceSmallUploads === "undefined") {
 					//Edge 15 introduced a bug that causes onprogress events to not get fired, we have to use the "small chunks" workaround that reduces accuracy
-					settings.forceIE11Workaround = true;
+					settings.forceSmallUploads = true;
 				}
 			}
 			if (/PlayStation 4.(\d+\.\d+)/i.test(ua)) {
-				if (typeof s.forceIE11Workaround === "undefined") {
-					//PS4 browser has the same bug as IE11/Edge
-					settings.forceIE11Workaround = true;
+				if (typeof s.forceSmallUploads === "undefined") {
+					// The PS4 browser may expose upload.onprogress without firing it.
+					settings.forceSmallUploads = true;
 				}
 			}
 			if (/Chrome.(\d+)/i.test(ua) && /Android|iPhone|iPad|iPod|Windows Phone/i.test(ua)) {
@@ -470,20 +470,20 @@ function ulTest(done) {
 					let prevLoaded = 0; // number of bytes transmitted last time onprogress was called
 					let x = new XMLHttpRequest();
 					xhr[i] = x;
-					let ie11workaround;
-					if (settings.forceIE11Workaround) ie11workaround = true;
+					let useSmallUploads;
+					if (settings.forceSmallUploads) useSmallUploads = true;
 					else {
 						try {
 							xhr[i].upload.onprogress;
-							ie11workaround = false;
+							useSmallUploads = false;
 						} catch (e) {
-							ie11workaround = true;
+							useSmallUploads = true;
 						}
 					}
-					if (ie11workaround) {
-						// IE11 workaround: xhr.upload does not work properly, therefore we send a bunch of small 256k requests and use the onload event as progress. This is not precise, especially on fast connections
+					if (useSmallUploads) {
+						// When upload progress events are unavailable, use 256 KiB uploads to track progress.
 						xhr[i].onload = xhr[i].onerror = function() {
-							tverb("ul stream progress event (ie11wa)");
+							tverb("ul stream progress event (small uploads)");
 							totLoaded += reqsmall.size;
 							testStream(i, 0);
 						};

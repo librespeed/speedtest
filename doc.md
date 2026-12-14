@@ -480,6 +480,8 @@ __Advanced parameters:__ (Seriously, don't change these unless you know what you
   * Default: `20`
   * Default override: 4 on Chromium-based mobile browsers (limitation introduced around version 65). This will be forced
   * This parameter is ignored when the upload test uses the small-blob workaround
+* __forceSmallUploads__: uses 256 KiB requests for the upload test even when the browser supports upload progress events
+  * Default: `false`. Legacy Edge and PlayStation 4 default to `true`.
 * __xhr_multistreamDelay__: how long should the multiple streams be delayed (in ms)
   * Default: `300`
   * Recommended: `>=100`, `<=700`

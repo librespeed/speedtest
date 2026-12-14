@@ -35,7 +35,7 @@ async function resolveSettings(browser, userAgent, customSettings) {
       window.dispatchEvent(new MessageEvent("message", { data: "start " + JSON.stringify(custom) }));
       return {
         userAgent: navigator.userAgent,
-        forceIE11Workaround: settings.forceIE11Workaround,
+        forceSmallUploads: settings.forceSmallUploads,
         xhr_ul_blob_megabytes: settings.xhr_ul_blob_megabytes
       };
     }, Object.assign({ test_order: "_" }, customSettings));
@@ -45,11 +45,11 @@ async function resolveSettings(browser, userAgent, customSettings) {
 }
 
 test.describe("speedtest_worker browser quirks", () => {
-  test("Safari uses the accurate upload test instead of the IE11 workaround", async ({ browser }) => {
+  test("Safari uses the regular upload test", async ({ browser }) => {
     for (const ua of [userAgents.safariMac, userAgents.safariIos]) {
       const resolved = await resolveSettings(browser, ua);
       expect(resolved.userAgent, "context user agent should be applied").toBe(ua);
-      expect(resolved.forceIE11Workaround, `${ua} should not force the IE11 workaround`).toBe(false);
+      expect(resolved.forceSmallUploads, `${ua} should use the regular upload test`).toBe(false);
       expect(resolved.xhr_ul_blob_megabytes).toBe(20);
     }
   });
@@ -58,34 +58,34 @@ test.describe("speedtest_worker browser quirks", () => {
     const safari = await resolveSettings(browser, userAgents.safariIos);
     const chrome = await resolveSettings(browser, userAgents.chromeIos);
     const firefox = await resolveSettings(browser, userAgents.firefoxIos);
-    expect(safari.forceIE11Workaround).toBe(chrome.forceIE11Workaround);
-    expect(safari.forceIE11Workaround).toBe(firefox.forceIE11Workaround);
+    expect(safari.forceSmallUploads).toBe(chrome.forceSmallUploads);
+    expect(safari.forceSmallUploads).toBe(firefox.forceSmallUploads);
   });
 
   test("Safari in MPOT mode also uses the accurate upload test", async ({ browser }) => {
     const resolved = await resolveSettings(browser, userAgents.safariMac, { mpot: true });
-    expect(resolved.forceIE11Workaround).toBe(false);
+    expect(resolved.forceSmallUploads).toBe(false);
   });
 
   test("Chrome mobile still caps the upload blob at 4 megabytes", async ({ browser }) => {
     const resolved = await resolveSettings(browser, userAgents.chromeAndroid);
     expect(resolved.xhr_ul_blob_megabytes).toBe(4);
-    expect(resolved.forceIE11Workaround).toBe(false);
+    expect(resolved.forceSmallUploads).toBe(false);
   });
 
-  test("Edge and the PlayStation 4 browser keep the IE11 workaround by default", async ({ browser }) => {
+  test("Legacy Edge and PlayStation 4 use the small-upload fallback by default", async ({ browser }) => {
     for (const ua of [userAgents.edge16, userAgents.playstation4]) {
       const resolved = await resolveSettings(browser, ua);
-      expect(resolved.forceIE11Workaround, `${ua} should keep the IE11 workaround`).toBe(true);
+      expect(resolved.forceSmallUploads, `${ua} should use the small-upload fallback`).toBe(true);
     }
   });
 
-  test("an explicitly passed forceIE11Workaround is not overwritten by the quirks", async ({ browser }) => {
+  test("an explicitly passed forceSmallUploads is not overwritten by the quirks", async ({ browser }) => {
     for (const ua of [userAgents.edge16, userAgents.playstation4]) {
-      const off = await resolveSettings(browser, ua, { forceIE11Workaround: false });
-      expect(off.forceIE11Workaround, `${ua} should honour an explicit false`).toBe(false);
+      const off = await resolveSettings(browser, ua, { forceSmallUploads: false });
+      expect(off.forceSmallUploads, `${ua} should honour an explicit false`).toBe(false);
     }
-    const on = await resolveSettings(browser, userAgents.safariMac, { forceIE11Workaround: true });
-    expect(on.forceIE11Workaround, "an explicit true should still force the workaround").toBe(true);
+    const on = await resolveSettings(browser, userAgents.safariMac, { forceSmallUploads: true });
+    expect(on.forceSmallUploads, "an explicit true should still force the workaround").toBe(true);
   });
 });
