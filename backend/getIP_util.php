@@ -12,7 +12,7 @@
  *
  * @return string|false The validated IP string, or false on failure.
  */
-function normalizeCandidateIp($raw, $extraFlags = 0)
+function normalizeCandidateIp(string $raw, int $extraFlags = 0)
 {
     $ip = trim($raw);
     // For XFF-like values, take the first address before a comma.
@@ -25,10 +25,7 @@ function normalizeCandidateIp($raw, $extraFlags = 0)
     return filter_var($ip, FILTER_VALIDATE_IP, $extraFlags);
 }
 
-/**
- * @return string
- */
-function getClientIp()
+function getClientIp(): string
 {
     // Cloudflare IPv6 header — must be a valid IPv6 address.
     if (!empty($_SERVER['HTTP_CF_CONNECTING_IPV6'])) {

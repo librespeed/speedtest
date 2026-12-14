@@ -30,7 +30,11 @@ require 'getIP.php';
 PHP;
 $failed = 0;
 foreach ($cases as $case) {
-    $process = proc_open([PHP_BINARY, '-r', $runner, json_encode($case)], [
+    $command = [PHP_BINARY, '-r', $runner, json_encode($case)];
+    if (PHP_VERSION_ID < 70400) {
+        $command = implode(' ', array_map('escapeshellarg', $command));
+    }
+    $process = proc_open($command, [
         0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
     ], $pipes, $backend);
     if (!is_resource($process)) {

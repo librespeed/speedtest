@@ -63,12 +63,14 @@ header('Pragma: no-cache');
     <body>
         <h1>LibreSpeed - Stats</h1>
         <?php
+        $op = $_GET['op'] ?? '';
+        $id = $_GET['id'] ?? '';
         if (!isset($stats_password) || $stats_password === 'PASSWORD') {
             ?>
                 Please set $stats_password in telemetry_settings.php to enable access.
             <?php
-        } elseif ($_SESSION['logged'] === true) {
-            if ($_GET['op'] === 'logout') {
+        } elseif (($_SESSION['logged'] ?? false) === true) {
+            if ($op === 'logout') {
                 $_SESSION['logged'] = false;
                 ?><script type="text/javascript">window.location=location.protocol+"//"+location.host+location.pathname;</script><?php
             } else {
@@ -82,13 +84,13 @@ header('Pragma: no-cache');
                     <input type="submit" onclick="document.getElementById('id').value=''" value="Show last 100 tests" />
                 </form>
                 <?php
-                if ($_GET['op'] === 'id' && !empty($_GET['id'])) {
-                    $speedtest = getSpeedtestUserById($_GET['id']);
+                if ($op === 'id' && is_string($id) && !empty($id)) {
+                    $speedtest = getSpeedtestUserById($id);
                     $speedtests = [];
                     if (false === $speedtest) {
-                        echo '<div>There was an error trying to fetch the test result for ID "'.htmlspecialchars($_GET['id'], ENT_HTML5, 'UTF-8').'".</div>';
+                        echo '<div>There was an error trying to fetch the test result for ID "'.htmlspecialchars($id, ENT_HTML5, 'UTF-8').'".</div>';
                     } elseif (null === $speedtest) {
-                        echo '<div>Could not find a test result for ID "'.htmlspecialchars($_GET['id'], ENT_HTML5, 'UTF-8').'".</div>';
+                        echo '<div>Could not find a test result for ID "'.htmlspecialchars($id, ENT_HTML5, 'UTF-8').'".</div>';
                     } else {
                         $speedtests = [$speedtest];
                     }
@@ -100,7 +102,7 @@ header('Pragma: no-cache');
                         echo '<div>Could not find any test results in database.</div>';
                     }
                 }
-                foreach ($speedtests as $speedtest) {
+                foreach ($speedtests ?: [] as $speedtest) {
                     ?>
                     <table>
                         <tr>
@@ -152,7 +154,7 @@ header('Pragma: no-cache');
                     <?php
                 }
             }
-        } elseif ($_GET['op'] === 'login' && $_POST['password'] === $stats_password) {
+        } elseif ($op === 'login' && ($_POST['password'] ?? null) === $stats_password) {
             $_SESSION['logged'] = true;
             ?><script type="text/javascript">window.location=location.protocol+"//"+location.host+location.pathname;</script><?php
         } else {
