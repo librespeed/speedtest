@@ -3,8 +3,10 @@ FROM php:8-apache
 # use docker-php-extension-installer for automatically get the right packages installed
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
 
-# Install extensions and cleanup in a single layer to reduce image size
-RUN install-php-extensions iconv gd pdo pdo_mysql pdo_pgsql pgsql \
+# Apply Debian's Apache security updates before the PHP base image is rebuilt.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade apache2 \
+    && install-php-extensions iconv gd pdo pdo_mysql pdo_pgsql pgsql \
     && rm -f /usr/src/php.tar.xz /usr/src/php.tar.xz.asc \
     && apt-get autoremove -y \
     && apt-get clean \
