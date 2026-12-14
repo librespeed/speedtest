@@ -112,6 +112,8 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ matrix.image }}
+          # The raw tags below reserve latest and latest-alpine for the default branch.
+          flavor: latest=false
           tags: |
             type=ref,event=branch,suffix=${{ matrix.flavour }}
             type=ref,event=pr,suffix=${{ matrix.flavour }}
