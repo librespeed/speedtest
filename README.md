@@ -64,6 +64,8 @@ A command line client is available [here](https://github.com/librespeed/speedtes
 
 A .NET client library is available in the [`LibreSpeed.NET`](https://github.com/Memphizzz/LibreSpeed.NET) repo ([NuGet](https://www.nuget.org/packages/LibreSpeed.NET)), maintained by [MemphiZ](https://github.com/Memphizzz).
 
+[NetPace](https://github.com/FrankRay78/NetPace) is a cross-platform speed test CLI and .NET library ([NuGet](https://www.nuget.org/packages/NetPace.Core)) that can test against your own LibreSpeed server with `netpace --provider librespeed --server-url <address>`, maintained by [FrankRay78](https://github.com/FrankRay78).
+
 ## Development
 
 If you want to contribute or develop with LibreSpeed, see [DEVELOPMENT.md](DEVELOPMENT.md) for information about using npm for development tasks, linting, and formatting.
@@ -82,6 +84,26 @@ The stability test can target the local LibreSpeed backend, one of the configure
 
 A docker image is available on [GitHub](https://github.com/librespeed/speedtest/pkgs/container/speedtest), check our [docker documentation](doc_docker.md) for more info about it.
 The image is built every week to include an updated version of the ipinfo-DB used for ISP detection. Also this ensures, that the latest security patches in PHP are installed. Therefore we recommend to use the `latest` image.
+
+## Kubernetes
+
+The Helm chart requires Kubernetes 1.28 or newer. It deploys one standalone LibreSpeed replica with telemetry disabled and an internal ClusterIP service on port 8080. Bundled ingress and persistent telemetry are deferred to future chart releases.
+
+Install the published chart with Helm.
+
+```sh
+helm upgrade --install librespeed oci://ghcr.io/librespeed/charts/librespeed --version 0.1.0
+```
+
+To install from a checkout, fetch the locked chart dependency first.
+
+```sh
+helm dependency build charts/librespeed
+helm upgrade --install librespeed charts/librespeed
+```
+
+Run `kubectl port-forward service/librespeed 8080:8080` and open <http://localhost:8080>.
+See the [chart README](charts/librespeed/README.md) for image and resource overrides.
 
 ## Go backend
 

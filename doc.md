@@ -777,14 +777,16 @@ GET parameters:
 * `isp`: if set, fetches ISP info from ipinfo.io
 * `distance`: if set, calculates distance from server. You can specify `km` or `mi` for the format.
 
-If `isp` is set, the output is a JSON string containing:
+The response is a JSON object containing:
 
 * `processedString`: string that can be displayed to the user
-* `rawIspInfo`: info about the client as a JSON string, straight from ipinfo.io
+* `rawIspInfo`: data about the client from ipinfo.io or the offline database, or an empty string when unavailable
 
-If `isp` is not set, the output is just a string containing the client's IP address.
+Without `isp`, `processedString` contains the client's IP address and `rawIspInfo` is an empty string.
 
 Note: if your server is behind some proxy, firewall, VPN, etc., the client's IP address may not be detected properly. If this happens, you must analyze the traffic coming from the client to find the name of the HTTP header that contains the original IP address. `getIP.php` contains some of these headers but not all of them.
+
+To hide the reverse proxy's address when `getIP.php` resolves it as the client IP, set `HIDE_PROXY_IP` in the environment available to PHP. Use a single IPv4 or IPv6 address, for example `HIDE_PROXY_IP=10.0.0.1`. When the address matches, the endpoint skips the ISP lookup and returns `{"processedString":"","rawIspInfo":""}`. An unset, empty, or invalid value disables suppression. See [Configuring telemetry](#configuring-telemetry) for the separate telemetry IP redaction setting.
 
 #### CORS headers
 

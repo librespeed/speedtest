@@ -1,0 +1,40 @@
+app-template:
+  controllers:
+    librespeed:
+      type: deployment
+      replicas: 1
+      containers:
+        app:
+          image:
+            repository: ghcr.io/librespeed/speedtest
+            tag: "6.3.2"
+          env:
+            MODE: standalone
+            TELEMETRY: "false"
+            WEBPORT: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          probes:
+            readiness:
+              enabled: true
+              custom: true
+              spec:
+                httpGet:
+                  path: /
+                  port: http
+            liveness:
+              enabled: true
+              custom: true
+              spec:
+                httpGet:
+                  path: /
+                  port: http
+  service:
+    librespeed:
+      controller: librespeed
+      type: ClusterIP
+      ports:
+        http:
+          port: 8080
+          targetPort: http
