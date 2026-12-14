@@ -14,6 +14,7 @@ const expectedAssets = [
   "/frontend/locales/sv.json",
   "/frontend/locales/pt.json",
   "/frontend/locales/es.json",
+  "/frontend/locales/de.json",
   "/frontend/images/logo.svg",
   "/frontend/images/favicon.svg",
   "/frontend/images/close-button.svg",

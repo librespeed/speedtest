@@ -17,7 +17,8 @@
     { id: "en", name: "English" },
     { id: "sv", name: "Svenska" },
     { id: "pt", name: "Português" },
-    { id: "es", name: "Español" }
+    { id: "es", name: "Español" },
+    { id: "de", name: "Deutsch" }
   ];
   const STORAGE_KEY = "librespeed-language";
   // How long the page stays hidden while the first catalog loads; a late catalog is still applied
@@ -48,7 +49,9 @@
   }
 
   function translate(key, fallback = key, parameters = {}) {
-    return (messages[key] || fallback).replace(/\{(\w+)\}/g, (match, name) =>
+    const message = messages[key];
+    const template = typeof message === "string" && message ? message : fallback;
+    return template.replace(/\{(\w+)\}/g, (match, name) =>
       Object.prototype.hasOwnProperty.call(parameters, name) ? parameters[name] : match
     );
   }
@@ -89,6 +92,9 @@
       })
       .then(catalog => {
         if (mine !== request) return;
+        if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) {
+          throw new Error(`Invalid ${id} translation catalog`);
+        }
         language = id;
         messages = catalog;
         if (save) {
@@ -106,16 +112,29 @@
         console.warn("LibreSpeed localization unavailable:", error);
         // The page stays in the language it shows, and so does the selector
         if (mine === request) showLanguage();
-      })
-      .finally(() => document.documentElement.removeAttribute("data-i18n-pending"));
+      });
   }
 
   const initial = initialLanguage();
   // The page waits for a catalog other than English, so it does not flash in English first
-  if (initial !== DEFAULT_LANGUAGE) {
+  const initialReady = new Promise(resolve => {
+    if (initial === DEFAULT_LANGUAGE) {
+      resolve();
+      return;
+    }
     document.documentElement.setAttribute("data-i18n-pending", "");
-    setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), PENDING_MS);
-  }
+    const finish = () => {
+      document.documentElement.removeAttribute("data-i18n-pending");
+      resolve();
+    };
+    const deadline = setTimeout(finish, PENDING_MS);
+    document.addEventListener("DOMContentLoaded", () => {
+      set(initial, false).finally(() => {
+        clearTimeout(deadline);
+        finish();
+      });
+    });
+  });
 
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("[data-language-select]").forEach(select => {
@@ -123,10 +142,10 @@
       select.value = language;
       select.addEventListener("change", () => set(select.value, true));
     });
-    if (initial !== DEFAULT_LANGUAGE) set(initial, false);
   });
 
   window.LibreSpeedI18n = {
+    initialReady,
     get language() {
       return language;
     },

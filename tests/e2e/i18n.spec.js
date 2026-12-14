@@ -5,7 +5,7 @@ const { baseUrls } = require("./helpers/env");
 
 const staticRepositoryUrl = "http://127.0.0.1:18184";
 const pageUrl = `${staticRepositoryUrl}/index-modern.html`;
-const languages = ["en", "sv", "pt", "es"];
+const languages = ["en", "sv", "pt", "es", "de"];
 const root = path.resolve(__dirname, "../..");
 
 const singleServerList = [
@@ -32,7 +32,7 @@ test.describe("Localization of the modern page", () => {
   test.describe("English browser", () => {
     test.use({ locale: "en-US" });
 
-    test("shows the English text of the page and lists the four languages", async ({ page }) => {
+    test("shows the English text of the page and lists the supported languages", async ({ page }) => {
       await openPage(page);
       await expect(page.locator("main > h1")).toHaveText("Free and Open Source Speedtest.");
       await expect(page.locator("#start-button")).toHaveText("Let's start");
@@ -41,7 +41,8 @@ test.describe("Localization of the modern page", () => {
         "English",
         "Svenska",
         "Português",
-        "Español"
+        "Español",
+        "Deutsch"
       ]);
     });
 
@@ -85,6 +86,13 @@ test.describe("Localization of the modern page", () => {
       await expect(page.locator("main > h1")).toHaveText("Free and Open Source Speedtest.");
       await expect(page.locator("#start-button")).toHaveText("Let's start");
     });
+
+    test("starts in English when the localization script cannot be loaded", async ({ page }) => {
+      await page.route("**/frontend/javascript/i18n.js", route => route.abort());
+      await openPage(page);
+      await expect(page.locator("#start-button")).toHaveText("Let's start");
+      await expect(page.locator("#selected-server")).toHaveText("Test server");
+    });
   });
 
   test.describe("English browser, catalogs that misbehave", () => {
@@ -120,11 +128,26 @@ test.describe("Localization of the modern page", () => {
       await expect(page.locator("main > h1")).toHaveText("Teste de velocidade livre e de código aberto.");
     });
 
-    test("a key missing from a catalog falls back to the English text, not to the previous language", async ({
+    test("a malformed catalog leaves the active language and render loop intact", async ({ page }) => {
+      await page.route("**/frontend/locales/sv.json", route =>
+        route.fulfill({ contentType: "application/json", body: "null" })
+      );
+      await openPage(page);
+      const select = page.locator("[data-language-select]");
+      await select.selectOption("pt");
+      await expect(page.locator("#start-button")).toHaveText("Vamos começar");
+      await select.selectOption("sv");
+      await expect(select).toHaveValue("pt");
+      await expect(page.locator("html")).toHaveAttribute("lang", "pt");
+      await select.selectOption("en");
+      await expect(page.locator("#start-button")).toHaveText("Let's start");
+    });
+
+    test("missing or non-string catalog entries fall back to English", async ({
       page
     }) => {
       await page.route("**/frontend/locales/sv.json", route =>
-        route.fulfill({ json: { "brand.title": "Svensk rubrik" } })
+        route.fulfill({ json: { "brand.title": "Svensk rubrik", "button.start": 42 } })
       );
       await openPage(page);
       const select = page.locator("[data-language-select]");
@@ -162,29 +185,61 @@ test.describe("Localization of the modern page", () => {
       await expect(page.locator("main > h1")).toHaveText("Gratis hastighetstest med öppen källkod.");
     });
 
-    test("translates the alert when no server can be reached", async ({ page }) => {
-      const dialogs = [];
-      page.on("dialog", dialog => {
-        dialogs.push(dialog.message());
-        dialog.dismiss();
+    for (const [catalogLoads, outcome, message] of [
+      [true, "the Swedish catalog loads", "Det går inte att nå någon av hastighetstestets servrar"],
+      [false, "the fallback deadline expires", "Can't reach any of the speedtest servers!"]
+    ]) {
+      test(`shows the no-server alert after ${outcome}`, async ({ page }) => {
+        const now = new Date();
+        await page.clock.install({ time: now });
+        await page.clock.pauseAt(new Date(now.getTime() + 1000));
+        const dialogs = [];
+        page.on("dialog", async dialog => {
+          dialogs.push(dialog.message());
+          await dialog.dismiss();
+        });
+        let releaseCatalog;
+        const catalog = new Promise(resolve => { releaseCatalog = resolve; });
+        await page.route("**/frontend/locales/sv.json", async route => {
+          await catalog;
+          await route.continue();
+        });
+        await page.route("**/server-list.json", route =>
+          route.fulfill({ json: [singleServerList[0], { ...singleServerList[0], name: "Other server" }] })
+        );
+        await page.route("**/empty.php*", route => route.abort());
+        await page.goto(pageUrl);
+        try {
+          await expect(page.locator("ul.servers li")).toHaveCount(2);
+          expect(dialogs).toEqual([]);
+          if (catalogLoads) {
+            releaseCatalog();
+          } else {
+            await page.clock.fastForward(3000);
+          }
+          await expect.poll(() => dialogs[0]).toContain(message);
+        } finally {
+          releaseCatalog();
+        }
       });
-      // Two servers that cannot be reached
-      await page.route("**/server-list.json", route =>
-        route.fulfill({ json: [singleServerList[0], { ...singleServerList[0], name: "Other server" }] })
-      );
-      // The servers fail only once the Swedish catalog is in, as they would after the seconds a real ping takes
-      await page.route("**/empty.php*", async route => {
-        await page.waitForFunction(() => document.documentElement.lang === "sv");
-        await route.abort();
-      });
-      await page.goto(pageUrl);
-      await expect.poll(() => dialogs.length).toBeGreaterThan(0);
-      expect(dialogs[0]).toContain("Det går inte att nå någon av hastighetstestets servrar");
+    }
+  });
+
+  test.describe("German browser", () => {
+    test.use({ locale: "de-DE" });
+
+    test("loads the German catalog for a regional browser locale", async ({ page }) => {
+      await openPage(page);
+      await expect(page.locator("main > h1")).toHaveText("Kostenloser Open-Source-Speedtest.");
+      await expect(page.locator("html")).toHaveAttribute("lang", "de");
+      await expect(page.locator("[data-language-select]")).toHaveValue("de");
+      await expect(page.locator("#start-button")).toHaveText("Test starten");
+      await expect(page.locator("#privacy h1")).toHaveText("Datenschutzerklärung");
     });
   });
 
   test.describe("Browser in a language without a catalog", () => {
-    test.use({ locale: "de-DE" });
+    test.use({ locale: "ja-JP" });
 
     test("falls back to English", async ({ page }) => {
       await openPage(page);

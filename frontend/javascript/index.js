@@ -12,7 +12,7 @@ const RUNNING = 2;
 const FINISHED = 3;
 
 // Text of the interface in the language of the page, see i18n.js
-const t = (key, fallback, parameters) => window.LibreSpeedI18n.t(key, fallback, parameters);
+const t = (key, fallback, parameters) => window.LibreSpeedI18n?.t?.(key, fallback, parameters) ?? fallback;
 
 // Keep some global state here
 const testState = {
@@ -204,7 +204,7 @@ async function applyServerListJSON() {
     // and annotates them with pingT). Only then populate the dropdown so that
     // dead servers don't appear.
     testState.speedtest.addTestPoints(servers);
-    testState.speedtest.selectServer((bestServer) => {
+    testState.speedtest.selectServer(async (bestServer) => {
       const aliveServers = testState.servers.filter((s) => {
         // Keep servers that responded to ping (pingT !== -1).
         if (s.pingT !== -1) return true;
@@ -225,6 +225,7 @@ async function applyServerListJSON() {
       if (bestServer) {
         selectServer(bestServer);
       } else {
+        await window.LibreSpeedI18n?.initialReady;
         alert(
           t(
             "error.no-servers",

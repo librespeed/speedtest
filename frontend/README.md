@@ -78,9 +78,9 @@ container, because the files are copied at start.
 
 ## Localization
 
-The modern page ships with English, Swedish, Portuguese and Spanish. The language is the saved choice, then the first
-supported language of the browser, then English; the selector in the footer changes it and saves the choice in the
-browser.
+The modern page ships with English, Swedish, Portuguese, Spanish and German. The language is the saved choice, then the
+first supported language of the browser, then English; the selector in the footer changes it and saves the choice in
+the browser.
 
 - `javascript/i18n.js` loads `locales/<language>.json` (flat JSON, dotted keys) and fills the elements marked with
   `data-i18n="key"` (text) or `data-i18n-attr="attribute:key"` (attributes). The English text stays in the HTML as the
