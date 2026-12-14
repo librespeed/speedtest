@@ -2,6 +2,15 @@
 
 // Run with: php tests/php/get-ip-proxy.php
 // Each request gets a separate PHP process, as it would under a web server.
+if (($argv[1] ?? '') === '--fixture') {
+    $case = json_decode(stream_get_contents(STDIN), true);
+    putenv($case[1] === null ? 'HIDE_PROXY_IP' : 'HIDE_PROXY_IP=' . $case[1]);
+    $_SERVER = $case[2];
+    $_GET = $case[3] ? ['isp' => 'true', 'distance' => 'km'] : [];
+    require 'getIP.php';
+    exit;
+}
+
 $backend = dirname(__DIR__, 2) . '/backend';
 $cases = [
     ['unset', null, ['REMOTE_ADDR' => '10.0.0.1'], false, '10.0.0.1'],
@@ -21,25 +30,24 @@ $cases = [
     ['invalid configuration', 'true', ['REMOTE_ADDR' => '10.0.0.1'], false, '10.0.0.1'],
     ['invalid address list', '10.0.0.1,10.0.0.2', ['REMOTE_ADDR' => '10.0.0.1'], false, '10.0.0.1'],
 ];
-$runner = <<<'PHP'
-$case = json_decode($argv[1], true);
-putenv($case[1] === null ? 'HIDE_PROXY_IP' : 'HIDE_PROXY_IP=' . $case[1]);
-$_SERVER = $case[2];
-$_GET = $case[3] ? ['isp' => 'true', 'distance' => 'km'] : [];
-require 'getIP.php';
-PHP;
+
+$command = [PHP_BINARY, __FILE__, '--fixture'];
+if (PHP_VERSION_ID < 70400) {
+    // Older PHP requires a string command. Windows can launch it without cmd.exe.
+    $command = DIRECTORY_SEPARATOR === '\\'
+        ? '"' . PHP_BINARY . '" "' . __FILE__ . '" --fixture'
+        : implode(' ', array_map('escapeshellarg', $command));
+}
+
 $failed = 0;
 foreach ($cases as $case) {
-    $command = [PHP_BINARY, '-r', $runner, json_encode($case)];
-    if (PHP_VERSION_ID < 70400) {
-        $command = implode(' ', array_map('escapeshellarg', $command));
-    }
     $process = proc_open($command, [
         0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
-    ], $pipes, $backend);
+    ], $pipes, $backend, null, ['bypass_shell' => true]);
     if (!is_resource($process)) {
         throw new RuntimeException('Could not start PHP for ' . $case[0]);
     }
+    fwrite($pipes[0], json_encode($case));
     fclose($pipes[0]);
     $body = stream_get_contents($pipes[1]);
     $error = stream_get_contents($pipes[2]);
