@@ -12,8 +12,8 @@ This is a very lightweight speed test implemented in Javascript, using XMLHttpRe
 
 ## Compatibility
 
-All modern browsers are supported: IE11, latest Edge, latest Chrome, latest Firefox, latest Safari.
-Works with mobile versions too.
+LibreSpeed supports current versions of Edge, Chrome, Firefox, and Safari, including mobile versions.
+Internet Explorer 11 is no longer supported.
 
 ## Features
 
