@@ -12,3 +12,15 @@ Keep changes focused on that mission and the task at hand.
   project conventions and update directly affected documentation.
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for development setup and project structure.
+
+## Preparing a release
+
+- Search the repository for the previous release number before editing, then
+  update the LibreSpeed version in `doc.md`, `speedtest.js`, `package.json`, and
+  both root version fields in `package-lock.json`.
+- Update the Helm chart's `appVersion`, default image tag, and image examples
+  in `charts/librespeed/Chart.yaml`, `values.yaml`, and `README.md`. Keep the
+  chart's own version and `helm-v*` tag in sync when publishing a chart update.
+- Check the diff and remaining references to the previous version before
+  tagging. Publish the release Docker images before publishing a chart that
+  defaults to those images.
