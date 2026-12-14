@@ -617,15 +617,15 @@ function pingTest(done) {
 	const doPing = function() {
 		tverb("ping");
 		pingProgress = i / settings.count_ping;
-		prevT = new Date().getTime();
+		prevT = performance.now();
 		xhr[0] = new XMLHttpRequest();
 		xhr[0].onload = function() {
 			// pong
 			tverb("pong");
 			if (i === 0) {
-				prevT = new Date().getTime(); // first pong
+				prevT = performance.now(); // first pong
 			} else {
-				let instspd = new Date().getTime() - prevT;
+				let instspd = performance.now() - prevT; // sub-millisecond where the browser allows it
 				if (settings.ping_allowPerformanceApi) {
 					try {
 						//try to get accurate performance timing using performance api
@@ -640,8 +640,8 @@ function pingTest(done) {
 					}
 				}
 				//noticed that some browsers randomly have 0ms ping
-				if (instspd < 1) instspd = prevInstspd;
-				if (instspd < 1) instspd = 1;
+				if (instspd <= 0) instspd = prevInstspd;
+				if (instspd <= 0) instspd = 1;
 				const instjitter = Math.abs(instspd - prevInstspd);
 				if (i === 1) ping = instspd;
 				/* first ping, can't tell jitter yet*/ else {
