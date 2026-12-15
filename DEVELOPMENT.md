@@ -65,6 +65,9 @@ php tests/php/get-ip-proxy.php
 php tests/php/backend-regressions.php
 ```
 
+The Docker workflow also runs both tests on PHP 7.0 for version tag pushes and
+published releases before building the images.
+
 ### Docker
 
 Build Docker images:

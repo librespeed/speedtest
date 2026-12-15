@@ -44,6 +44,14 @@ jobs:
             php tests/php/backend-regressions.php
           '
 
+      - name: Run PHP 7.0 regression tests for releases
+        if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag')
+        run: |
+          docker run --rm --network none -v "$PWD:/app:ro" -w /app php:7.0-cli sh -ec '
+            php tests/php/get-ip-proxy.php
+            php tests/php/backend-regressions.php
+          '
+
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
