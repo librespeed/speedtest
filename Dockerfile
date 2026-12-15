@@ -10,6 +10,8 @@ RUN install-php-extensions iconv gd pdo pdo_mysql pdo_pgsql pgsql \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
+RUN a2dismod status
+
 COPY docker/librespeed-php.ini ${PHP_INI_DIR}/conf.d/99-librespeed.ini
 
 # Prepare files and folders
@@ -20,9 +22,9 @@ COPY backend/ /speedtest/backend
 COPY frontend/ /speedtest/frontend
 
 COPY results/*.php /speedtest/results/
-COPY results/*.ttf /speedtest/results/
+COPY results/*.ttf results/Inter-OFL.txt /speedtest/results/
 
-COPY *.js /speedtest/
+COPY design-switch.js speedtest.js speedtest_worker.js stability_worker.js /speedtest/
 COPY index.html /speedtest/
 COPY index-classic.html /speedtest/
 COPY index-modern.html /speedtest/
@@ -44,6 +46,7 @@ ENV PASSWORD=password
 ENV TELEMETRY=false
 ENV ENABLE_ID_OBFUSCATION=false
 ENV REDACT_IP_ADDRESSES=false
+ENV CROSS_ORIGIN_ISOLATION=false
 ENV WEBPORT=8080
 ENV USE_NEW_DESIGN=false
 
@@ -61,7 +64,8 @@ LABEL org.opencontainers.image.licenses="LGPL-3.0-or-later"
 
 # Add health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:${WEBPORT}/ || exit 1
+    CMD if [ "$MODE" = "backend" ]; then endpoint="/empty.php"; else endpoint="/"; fi; \
+        curl -f "http://localhost:${WEBPORT}${endpoint}" > /dev/null || exit 1
 
 # Final touches
 EXPOSE ${WEBPORT}

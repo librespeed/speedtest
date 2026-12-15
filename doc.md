@@ -1,7 +1,7 @@
 # LibreSpeed
 
 > by Federico Dossena
-> Version 6.3.1
+> Version 7.0.0-beta.1
 > [https://github.com/librespeed/speedtest/](https://github.com/librespeed/speedtest/)
 
 ## Introduction
@@ -19,16 +19,17 @@ __Features:__
 * Multiple Points of Test (optional)
 
 __Browser support:__
-The test supports any browser that supports XHR Level 2 and Web Workers. JavaScript must be enabled.
+The test requires JavaScript, XHR Level 2, and Web Workers with `performance.now()`.
 
 The following browsers are officially supported:
 
-* Internet Explorer 11
 * Microsoft Edge (last 2 versions)
 * Mozilla Firefox (latest ESR and last 2 versions)
 * Google Chrome and other Chromium-based browsers (last 2 versions)
 * Apple Safari (last 2 versions)
 * Opera (last 2 versions)
+
+Internet Explorer 11 is no longer supported. It accounted for 0.02% of browser observations in November 2026 in [W3Counter's global sample](https://www.w3counter.com/globalstats.php?month=11&year=2026).
 
 Client side, the test can use up to 500MB of RAM on very fast connections.
 
@@ -40,13 +41,14 @@ More videos will be added later.
 
 ## Installation
 
+LibreSpeed 7 drops support for PHP 5. Upgrade your PHP runtime before upgrading LibreSpeed.
+
 ### Single server, PHP
 
 Server side, you'll need:
 
 * Apache 2 (nginx and IIS also supported). A fast internet connection is required (possibly gigabit), and the web server must accept large POST requests (up to 20MB)
-* PHP 8.2 or newer on a currently supported, security-patched branch; a 64-bit version is strongly recommended
-* OpenSSL and its PHP module (this is usually installed automatically by most distros)
+* PHP 7.0 or newer. Use a 64-bit PHP branch that still receives security updates in production.
 * If you want to store test results (telemetry), one of the following:
   * MySQL/MariaDB and its PHP PDO module
   * PostgreSQL and its PHP PDO module
@@ -87,8 +89,8 @@ __Important:__ The speed test needs write permissions in the installation folder
 
 #### ipinfo.io
 
-The speed test uses the [ipinfo.io](https://ipinfo.io) offline database to detect ISP and country (CC-BY-SA 4.0 license), enabled by default.
-It's possible to use the full [ipinfo.io](https://ipinfo.io) API to detect distance from server as well. This is completely optional and can be enabled by obtaining an [access token](https://ipinfo.io) and putting it in `backend/getIP_ipInfo_apikey.php`. When this feature is enabled, the offline database will only be used as fallback.
+The speed test uses the [ipinfo.io](https://ipinfo.io) offline database to detect ISP and country (CC-BY-SA 4.0 license), enabled by default on PHP 8.1 or newer.
+To detect distance from the server with the optional [ipinfo.io](https://ipinfo.io) API, enable PHP's OpenSSL extension for HTTPS requests and put an [access token](https://ipinfo.io) in `backend/getIP_ipInfo_apikey.php`. When this feature is enabled, the offline database will only be used as fallback.
 
 #### Telemetry and results sharing
 
@@ -187,7 +189,7 @@ This is the server that your users will first connect to. It hosts the UI, the J
 Requirements:
 
 * Apache 2 (nginx and IIS also supported). A fast connection is not mandatory, but is still recommended
-* PHP 8.2 or newer on a currently supported, security-patched branch; a 64-bit version is strongly recommended
+* PHP 7.0 or newer. Use a 64-bit PHP branch that still receives security updates in production.
 * If you want to store test results (telemetry), one of the following:
   * MySQL/MariaDB and its PHP PDO module
   * PostgreSQL and its PHP PDO module
@@ -252,6 +254,11 @@ Replace the demo servers with your test points. Each server in the list is an ob
 
 None of these parameters can be omitted.
 
+The modern frontend also accepts optional `sponsorName` and `sponsorURL` fields.
+It displays server and sponsor names as plain text and links the sponsor name
+when the URL resolves to HTTP or HTTPS. Relative and protocol-relative URLs
+are resolved against the frontend page.
+
 __Important__: You can't mix HTTP with HTTPS; if the frontend uses HTTP, you won't be able to connect to HTTPS backends, and viceversa.
 
 __Important__: For HTTPS, all your servers must have valid certificates or the browser will refuse to connect.
@@ -286,8 +293,7 @@ These are the servers that will actually be used to perform the test.
 Requirements:
 
 * Apache 2 (nginx and IIS also supported). A fast internet connection is required (possibly gigabit), and the web server must accept large POST requests (up to 20MB)
-* PHP 8.2 or newer on a currently supported, security-patched branch
-* OpenSSL and its PHP module (this is usually installed automatically by most distros)
+* PHP 7.0 or newer. Use a PHP branch that still receives security updates in production.
 
 To install a backend, simply copy all the files in the `backend` folder to your backend server.
 
@@ -471,7 +477,9 @@ __Advanced parameters:__ (Seriously, don't change these unless you know what you
 * __xhr_ul_blob_megabytes__: size in megabytes of the blobs sent during the upload test
   * Default: `20`
   * Default override: 4 on Chromium-based mobile browsers (limitation introduced around version 65). This will be forced
-  * Default override: IE11 and Edge currently use a different method for the upload test. This parameter is ignored
+  * This parameter is ignored when the upload test uses the small-blob workaround
+* __forceSmallUploads__: uses 256 KiB requests for the upload test even when the browser supports upload progress events
+  * Default: `false`. Legacy Edge and PlayStation 4 default to `true`.
 * __xhr_multistreamDelay__: how long should the multiple streams be delayed (in ms)
   * Default: `300`
   * Recommended: `>=100`, `<=700`
@@ -732,7 +740,7 @@ To keep track of the amount of transferred data, the XHR Level 2 `upload.onprogr
 
 This test has a couple of complications:
 
-* Some browsers don't have a working `upload.onprogress` event. For this, we use a small blobs instead of a large one and we keep track of progress using the `onload` event. This is referred to as IE11 Workaround. Browsers that expose no usable `xhr.upload` object, such as IE11, select it automatically through feature detection. Some versions of Edge and the PlayStation 4 browser do have an `xhr.upload` object whose events never fire, which feature detection cannot see, so those two are still matched by user agent. Safari is __not__ affected and uses the regular, more accurate upload test
+* If `xhr.upload` is unavailable, the test sends small blobs and tracks progress with `onload`. It also uses this workaround for legacy Edge and the PlayStation 4 browser, where `xhr.upload` exists but its events may never fire.
 * When `mpot` is set to `true`, an empty request must first be sent in order to load the CORS headers before the test can start
 
 See the code for more implementation details.
@@ -753,9 +761,9 @@ See the code for more implementation details.
 
 #### `garbage.php`
 
-Uses OpenSSL to generate a stream of incompressible garbage data for the download test.
+Uses PHP's built-in `random_bytes()` to generate incompressible data for the download test.
 
-If accepts a `ckSize` GET parameter, which specifies how much garbage data to generate in megabytes (4-1024).
+The optional `ckSize` GET parameter sets the response size in MiB, from 1 to 1024. The default is 4 MiB.
 
 #### `empty.php`
 
@@ -770,14 +778,16 @@ GET parameters:
 * `isp`: if set, fetches ISP info from ipinfo.io
 * `distance`: if set, calculates distance from server. You can specify `km` or `mi` for the format.
 
-If `isp` is set, the output is a JSON string containing:
+The response is a JSON object containing:
 
 * `processedString`: string that can be displayed to the user
-* `rawIspInfo`: info about the client as a JSON string, straight from ipinfo.io
+* `rawIspInfo`: data about the client from ipinfo.io or the offline database, or an empty string when unavailable
 
-If `isp` is not set, the output is just a string containing the client's IP address.
+Without `isp`, `processedString` contains the client's IP address and `rawIspInfo` is an empty string.
 
 Note: if your server is behind some proxy, firewall, VPN, etc., the client's IP address may not be detected properly. If this happens, you must analyze the traffic coming from the client to find the name of the HTTP header that contains the original IP address. `getIP.php` contains some of these headers but not all of them.
+
+To hide the reverse proxy's address when `getIP.php` resolves it as the client IP, set `HIDE_PROXY_IP` in the environment available to PHP. Use a single IPv4 or IPv6 address, for example `HIDE_PROXY_IP=10.0.0.1`. When the address matches, the endpoint skips the ISP lookup and returns `{"processedString":"","rawIspInfo":""}`. An unset, empty, or invalid value disables suppression. See [Configuring telemetry](#configuring-telemetry) for the separate telemetry IP redaction setting.
 
 #### CORS headers
 
@@ -896,7 +906,7 @@ These are the most common issues reported by users, and how to fix them. If you 
 
 Are garbage.php and empty.php (or your replacements) reachable?
 Press F12, select network and start the test. Do you see errors? (cancelled requests are not errors)
-If a small download starts, open it in a text editor. Does it say it's missing openssl_random_pseudo_bytes()? In this case, install OpenSSL (this is usually included when you install Apache and PHP on most distros).
+If the download response contains a PHP error, check the server logs and verify that the web server runs PHP 7.0 or newer.
 
 #### Upload test is inaccurate, and/or I see lag spikes
 
@@ -958,7 +968,6 @@ This is a configuration issue. Make a file called web.config in wwwroot and adap
 #### ID obfuscation doesn't work (incorrect output, blank results image)
 
 ID obfuscation only works on 64-bit PHP (requires PHP_INT_SIZE to be 8).
-Note that older versions of PHP 5 on Windows use PHP_INT_SIZE of 4, even if they're 64 bit. If you're in this situation, update your PHP install.
 
 Also, make sure that the web server has write permission on the `results` folder.
 
@@ -967,12 +976,6 @@ Also, make sure that the web server has write permission on the `results` folder
 ### General
 
 * The ping/jitter test is measured by seeing how long it takes for an empty XHR to complete. It is not an actual ICMP ping. Different browsers may also show different results, especially on very fast connections on slow devices.
-
-### IE specific
-
-* The upload test is not precise on very fast connections with high latency (will probably be fixed by Edge 17)
-* On IE11, a same origin policy error is erroneously triggered under unknown conditions. Seems to be related to running the test from unusual URLs like a top level domain (for instance <http://abc/speedtest>). These are bugs in IE11's implementation of the same origin policy, not in the speed test itself.
-* On IE11, under unknown circumstances, on some systems the test can only be run once, after which speedtest_worker.js will not be loaded by IE until the browser is restarted. This is a rare bug in IE11.
 
 ### Firefox specific
 

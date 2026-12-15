@@ -5,24 +5,14 @@
 @ini_set('output_buffering', 'Off');
 @ini_set('output_handler', '');
 
-/**
- * @return int
- */
-function getChunkCount()
+function getChunkCount(): int
 {
-    if (
-        !array_key_exists('ckSize', $_GET)
-        || !ctype_digit($_GET['ckSize'])
-        || (int) $_GET['ckSize'] <= 0
-    ) {
+    $size = $_GET['ckSize'] ?? '';
+    if (!is_string($size) || !ctype_digit($size) || (int) $size <= 0) {
         return 4;
     }
 
-    if ((int) $_GET['ckSize'] > 1024) {
-        return 1024;
-    }
-
-    return (int) $_GET['ckSize'];
+    return min((int) $size, 1024);
 }
 
 /**
@@ -53,7 +43,7 @@ function sendHeaders()
 $chunks = getChunkCount();
 
 // Generate data
-$data = openssl_random_pseudo_bytes(1048576);
+$data = random_bytes(1048576);
 
 // Deliver chunks of 1048576 bytes
 sendHeaders();

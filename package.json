@@ -1,6 +1,6 @@
 {
   "name": "librespeed-speedtest",
-  "version": "6.3.1",
+  "version": "7.0.0-beta.1",
   "description": "LibreSpeed - A Free and Open Source speed test that you can host on your server(s)",
   "main": "speedtest.js",
   "scripts": {
@@ -40,7 +40,7 @@
   "homepage": "https://github.com/librespeed/speedtest#readme",
   "devDependencies": {
     "@playwright/test": "^1.55.0",
-    "eslint": "^8.57.0",
+    "eslint": "^10.16.0",
     "prettier": "^3.1.1"
   },
   "files": [

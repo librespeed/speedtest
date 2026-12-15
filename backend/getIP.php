@@ -8,13 +8,13 @@
 
 error_reporting(0);
 
-define('API_KEY_FILE', 'getIP_ipInfo_apikey.php');
-define('SERVER_LOCATION_CACHE_FILE', 'getIP_serverLocation.php');
-define('OFFLINE_IPINFO_DB_FILE', 'country_asn.mmdb');
+const API_KEY_FILE = 'getIP_ipInfo_apikey.php';
+const SERVER_LOCATION_CACHE_FILE = 'getIP_serverLocation.php';
+const OFFLINE_IPINFO_DB_FILE = 'country_asn.mmdb';
 
 require_once 'getIP_util.php';
 
-function getLocalOrPrivateIpInfo($ip){
+function getLocalOrPrivateIpInfo(string $ip){
     // ::1/128 is the only localhost ipv6 address. there are no others, no need to strpos this
     if ('::1' === $ip) {
         return 'localhost IPv6 access';
@@ -50,7 +50,7 @@ function getLocalOrPrivateIpInfo($ip){
     return null;
 }
 
-function getIspInfo_ipinfoApi($ip){
+function getIspInfo_ipinfoApi(string $ip){
     if (!file_exists(API_KEY_FILE) || !is_readable(API_KEY_FILE)){
         return null;
     }
@@ -76,14 +76,11 @@ function getIspInfo_ipinfoApi($ip){
     } else{
         return null;
     }
-    $country=null;
-    if(array_key_exists('country',$data) && is_string($data['country'])){
-        $country = $data['country'];
-    }
+    $country = $data['country'] ?? null;
     //If requested by the client (and we have the required information), calculate the distance
     $distance=null;
-    if(isset($_GET['distance']) && ($_GET['distance']==='mi' || $_GET['distance']==='km') && array_key_exists('loc', $data) && is_string($data['loc'])){
-        $unit = $_GET['distance'];
+    $unit = $_GET['distance'] ?? '';
+    if (($unit === 'mi' || $unit === 'km') && is_string($data['loc'] ?? null)) {
         $clientLoc = $data['loc'];
         $serverLoc = null;
         if (file_exists(SERVER_LOCATION_CACHE_FILE) && is_readable(SERVER_LOCATION_CACHE_FILE)) {
@@ -137,7 +134,7 @@ function getIspInfo_ipinfoApi($ip){
 if (PHP_VERSION_ID >= 80100){
     require_once("geoip2.phar");
 }
-function getIspInfo_ipinfoOfflineDb($ip){
+function getIspInfo_ipinfoOfflineDb(string $ip){
     if (PHP_VERSION_ID < 80100 || !file_exists(OFFLINE_IPINFO_DB_FILE) || !is_readable(OFFLINE_IPINFO_DB_FILE)){
         return null;
     }
@@ -153,7 +150,7 @@ function getIspInfo_ipinfoOfflineDb($ip){
     ]);
 }
 
-function formatResponse_simple($ip,$ispName=null){
+function formatResponse_simple(string $ip, $ispName = null){
     $processedString=$ip;
     if(is_string($ispName)){
         $processedString.=' - '.$ispName;
@@ -174,8 +171,22 @@ header('Cache-Control: post-check=0, pre-check=0', false);
 header('Pragma: no-cache');
 
 $ip = getClientIp();
-//if the user requested the ISP info, we first try to fetch it using ipinfo.io (if there is no api key set it fails without sending data, it can also fail because of rate limiting or invalid responses), then we try with the offline db, if that also fails (or if ISP info was not requested) we just respond with the IP address
-if(isset($_GET['isp'])){
+// Set HIDE_PROXY_IP to the reverse proxy's IP to avoid publishing that address.
+// Other client addresses and separately collected telemetry are unchanged.
+$proxyIp = getenv('HIDE_PROXY_IP');
+$packIp = function(string $address){
+    $packed = inet_pton($address);
+    if(is_string($packed) && strlen($packed) === 16 &&
+        substr($packed, 0, 12) === str_repeat("\0", 10)."\xff\xff"){
+        return substr($packed, 12);
+    }
+    return $packed;
+};
+if(is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
+    $packIp($ip) === $packIp($proxyIp)){
+    echo formatResponse_simple('');
+}elseif(isset($_GET['isp'])){
+    //if the user requested the ISP info, we first try to fetch it using ipinfo.io (if there is no api key set it fails without sending data, it can also fail because of rate limiting or invalid responses), then we try with the offline db, if that also fails (or if ISP info was not requested) we just respond with the IP address
     $localIpInfo = getLocalOrPrivateIpInfo($ip);
     //local ip, no need to fetch further information
     if (is_string($localIpInfo)) {

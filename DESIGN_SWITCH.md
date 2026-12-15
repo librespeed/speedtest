@@ -15,12 +15,14 @@ By default, LibreSpeed uses the **classic design** (located in `index-classic.ht
 - **`frontend/`** - Directory containing modern design assets (CSS, JS, images, fonts) - kept for non-Docker deployments
 
 ### File Structure (Docker)
-Docker deployments preserve the same layout as non-Docker deployments:
+Standalone, frontend, and dual Docker deployments preserve the same layout as non-Docker deployments:
 - **`index.html`** - Entry point (lightweight switcher)
 - **`index-classic.html`** - Classic design at root
 - **`index-modern.html`** - Modern design at root
 - **`frontend/`** - Modern design assets, copied into the web root unchanged
 - **`settings.json` and `server-list.json`** - Configuration files at root, next to `index-modern.html`
+
+Backend-only containers expose only the backend files and their supporting data/provider files at the web root; they do not contain these frontend files.
 
 ### Benefits of the Shared Layout
 ✅ Docker and non-Docker deployments use the same paths
@@ -78,6 +80,8 @@ images. Result images can be explicitly overridden with `?style=modern` or
 - **New Design**: `index-modern.html` at root (references assets in `frontend/` subdirectory)
 - **Assets**: Frontend assets in `frontend/`, copied into the web root unchanged
 - Same layout as a non-Docker deployment, so the two cannot drift apart
+
+These paths apply to standalone, frontend, and dual modes. Backend mode is intentionally UI-free and does not copy this frontend layout into its web root.
 
 Both designs are at the same directory level, ensuring that relative paths to shared resources like `backend/` and `results/` work correctly for both.
 

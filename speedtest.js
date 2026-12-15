@@ -52,7 +52,7 @@ function Speedtest() {
   this.updater = null;
   this._activeRun = null;
   console.log(
-    "LibreSpeed by Federico Dossena v6.3.1 - https://github.com/librespeed/speedtest"
+    "LibreSpeed by Federico Dossena v7.0.0-beta.1 - https://github.com/librespeed/speedtest"
   );
 }
 
@@ -199,11 +199,6 @@ Speedtest.prototype = {
     const select = function(serverList, selected) {
       //pings the specified URL, then calls the function result. Result will receive a parameter which is either the time it took to ping the URL, or -1 if something went wrong.
       const PING_TIMEOUT = 2000;
-      let USE_PING_TIMEOUT = true; //will be disabled on unsupported browsers
-      if (/MSIE.(\d+\.\d+)/i.test(navigator.userAgent)) {
-        //IE11 doesn't support XHR timeout
-        USE_PING_TIMEOUT = false;
-      }
       const ping = function(url, rtt) {
         url += (url.match(/\?/) ? "&" : "?") + "cors=true";
         let xhr = new XMLHttpRequest();
@@ -227,11 +222,11 @@ Speedtest.prototype = {
           rtt(-1);
         }.bind(this);
         xhr.open("GET", url);
-        if (USE_PING_TIMEOUT) {
-          try {
-            xhr.timeout = PING_TIMEOUT;
-            xhr.ontimeout = xhr.onerror;
-          } catch (e) {}
+        try {
+          xhr.timeout = PING_TIMEOUT;
+          xhr.ontimeout = xhr.onerror;
+        } catch (e) {
+          // A client that rejects the timeout setting can still send the ping.
         }
         xhr.send();
       }.bind(this);

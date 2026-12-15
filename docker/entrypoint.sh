@@ -1,16 +1,32 @@
 #!/bin/bash
 
+set -e
+
+case "$MODE" in
+  standalone|frontend|backend|dual)
+    ;;
+  *)
+    echo "ERROR: Invalid MODE '$MODE'. Supported modes: standalone, frontend, backend, dual." >&2
+    exit 1
+    ;;
+esac
+
+if [[ ! "$WEBPORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$WEBPORT < 1 || 10#$WEBPORT > 65535 )); then
+  echo "ERROR: Invalid WEBPORT '$WEBPORT'. Expected an integer from 1 to 65535." >&2
+  exit 1
+fi
+
 echo "Setting up docker env..."
 echo "MODE: $MODE"
 echo "USE_NEW_DESIGN: $USE_NEW_DESIGN"
 echo "SERVER_LIST_URL: $SERVER_LIST_URL"
 echo "WEBPORT: $WEBPORT"
 echo "REDACT_IP_ADDRESSES: $REDACT_IP_ADDRESSES"
+echo "CROSS_ORIGIN_ISOLATION: $CROSS_ORIGIN_ISOLATION"
 echo "DB_TYPE: $DB_TYPE"
 echo "ENABLE_ID_OBFUSCATION: $ENABLE_ID_OBFUSCATION"
 echo "GDPR_EMAIL: $GDPR_EMAIL"
 
-set -e
 #set -x
 
 is_alpine() {
@@ -32,19 +48,6 @@ sed_escape() {
 
 # Cleanup
 rm -rf /var/www/html/*
-
-# Copy frontend files
-cp /speedtest/*.js /var/www/html/
-cp /speedtest/stability.html /var/www/html/
-
-# Copy design switch files
-cp /speedtest/config.json /var/www/html/
-cp /speedtest/design-switch.js /var/www/html/
-
-# Copy PWA metadata and icons
-cp /speedtest/favicon.ico /var/www/html/
-cp /speedtest/manifest.webmanifest /var/www/html/
-cp -r /speedtest/images /var/www/html/
 
 # Set custom webroot on alpine
 if is_alpine; then
@@ -77,6 +80,18 @@ fi
 
 # Set up index.php for frontend-only or standalone modes
 if [[ "$MODE" == "frontend" || "$MODE" == "dual" ||  "$MODE" == "standalone" ]]; then
+  # Copy frontend files
+  cp /speedtest/*.js /var/www/html/
+  cp /speedtest/stability.html /var/www/html/
+
+  # Copy design switch files
+  cp /speedtest/config.json /var/www/html/
+
+  # Copy PWA metadata and icons
+  cp /speedtest/favicon.ico /var/www/html/
+  cp /speedtest/manifest.webmanifest /var/www/html/
+  cp -r /speedtest/images /var/www/html/
+
   # Copy design files (switcher + both designs)
   cp /speedtest/index.html /var/www/html/
   cp /speedtest/index-classic.html /var/www/html/
@@ -124,7 +139,11 @@ if [[ "$MODE" == "frontend" || "$MODE" == "dual" ||  "$MODE" == "standalone" ]];
     TITLE_ESCAPED=$(sed_escape "$TITLE_HTML_ESCAPED")
     sed -i "s/<title>LibreSpeed<\\/title>/<title>$TITLE_ESCAPED<\\/title>/g; s/<h1>LibreSpeed<\\/h1>/<h1>$TITLE_ESCAPED<\\/h1>/g" /var/www/html/index-classic.html
     sed -i "s/<title>LibreSpeed<\\/title>/<title>$TITLE_ESCAPED<\\/title>/g" /var/www/html/index.html
-    sed -i "s/<title>LibreSpeed - Free and Open Source Speedtest<\\/title>/<title>$TITLE_ESCAPED - Free and Open Source Speedtest<\\/title>/g; s/<h1>Free and Open Source Speedtest\\.<\\/h1>/<h1>$TITLE_ESCAPED<\\/h1>/g" /var/www/html/index-modern.html
+    # The modern page keeps its translated title and heading unless TITLE is something other than the default
+    if [ "$TITLE_ONE_LINE" != "LibreSpeed" ]; then
+      sed -i "s/<title data-i18n=\"page.title\">LibreSpeed - Free and Open Source Speedtest<\\/title>/<title>$TITLE_ESCAPED - Free and Open Source Speedtest<\\/title>/g; s/<h1 data-i18n=\"brand.title\">Free and Open Source Speedtest\\.<\\/h1>/<h1>$TITLE_ESCAPED<\\/h1>/g" /var/www/html/index-modern.html
+    fi
+    sed -i "s/<title>LibreSpeed - Stability Test<\\/title>/<title>$TITLE_ESCAPED - Stability Test<\\/title>/g; s/<h1>LibreSpeed - Stability Test<\\/h1>/<h1>$TITLE_ESCAPED - Stability Test<\\/h1>/g" /var/www/html/stability.html
   fi
 
   # Replace modern page tagline if TAGLINE is set
@@ -133,7 +152,10 @@ if [[ "$MODE" == "frontend" || "$MODE" == "dual" ||  "$MODE" == "standalone" ]];
     TAGLINE_ONE_LINE=${TAGLINE_ONE_LINE//$'\n'/ }
     TAGLINE_HTML_ESCAPED=$(html_escape "$TAGLINE_ONE_LINE")
     TAGLINE_ESCAPED=$(sed_escape "$TAGLINE_HTML_ESCAPED")
-    sed -i "s/<p class=\"tagline\">No Flash, No Java, No Websockets, No Bullsh\\*t<\\/p>/<p class=\"tagline\">$TAGLINE_ESCAPED<\\/p>/g" /var/www/html/index-modern.html
+    # The modern page keeps its translated tagline unless TAGLINE is something other than the default
+    if [ "$TAGLINE_ONE_LINE" != "No Flash, No Java, No Websockets, No Bullsh*t" ]; then
+      sed -i "s/<p class=\"tagline\" data-i18n=\"brand.tagline\">No Flash, No Java, No Websockets, No Bullsh\\*t<\\/p>/<p class=\"tagline\">$TAGLINE_ESCAPED<\\/p>/g" /var/www/html/index-modern.html
+    fi
   fi
 
   # Support legacy EMAIL env var as fallback for GDPR_EMAIL
@@ -156,7 +178,7 @@ if [[ "$MODE" == "frontend" || "$MODE" == "dual" ||  "$MODE" == "standalone" ]];
   fi
 fi
 # Configure design preference via config.json
-if [ "$USE_NEW_DESIGN" == "true" ]; then
+if [ "$MODE" != "backend" ] && [ "$USE_NEW_DESIGN" == "true" ]; then
   sed -i 's/"useNewDesign": false/"useNewDesign": true/' /var/www/html/config.json
 fi
 
@@ -222,6 +244,26 @@ if is_alpine; then
   chown -R apache /var/www/html/*
 else
   chown -R www-data /var/www/html/*
+fi
+
+# Cross-origin isolation gives the browser a finer timer (sub-0.1 ms ping)
+if is_alpine; then
+  coi_conf=/etc/apache2/conf.d/librespeed-coi.conf
+  headers_mod=modules/mod_headers.so
+else
+  coi_conf=/etc/apache2/conf-enabled/librespeed-coi.conf
+  headers_mod=/usr/lib/apache2/modules/mod_headers.so
+fi
+if [ "$CROSS_ORIGIN_ISOLATION" == "true" ]; then
+  cat >"$coi_conf" <<EOF
+<IfModule !headers_module>
+  LoadModule headers_module $headers_mod
+</IfModule>
+Header always set Cross-Origin-Opener-Policy "same-origin"
+Header always set Cross-Origin-Embedder-Policy "credentialless"
+EOF
+else
+  rm -f "$coi_conf"
 fi
 
 # Allow selection of Apache port for network_mode: host

@@ -76,7 +76,7 @@ function initServers(){
     }
 }
 
-var meterBk=/Trident.*rv:(\d+\.\d+)/i.test(navigator.userAgent)?"#EAEAEA":"#80808040";
+var meterBk="#80808040";
 var dlColor="#6060AA",
 	ulColor="#616161";
 var progColor=meterBk;
@@ -178,7 +178,7 @@ function oscillate(){
 	return 1+0.02*Math.sin(Date.now()/100);
 }
 //update the UI every frame
-window.requestAnimationFrame=window.requestAnimationFrame||window.webkitRequestAnimationFrame||window.mozRequestAnimationFrame||window.msRequestAnimationFrame||(function(callback,element){setTimeout(callback,1000/60);});
+window.requestAnimationFrame=window.requestAnimationFrame||window.webkitRequestAnimationFrame||window.mozRequestAnimationFrame||(function(callback,element){setTimeout(callback,1000/60);});
 function frame(){
 	requestAnimationFrame(frame);
 	updateUI();
