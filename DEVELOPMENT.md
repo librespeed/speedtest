@@ -72,6 +72,10 @@ npm run docker:build          # Standard Debian-based image
 npm run docker:build-alpine   # Alpine-based image
 ```
 
+The Debian Dockerfile upgrades Apache from the configured Debian repositories.
+Use `docker build --pull --no-cache -t librespeed/speedtest .` to fetch the latest
+Apache packages in a local build.
+
 ## Development Tools
 
 The package manager setup includes:

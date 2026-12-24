@@ -174,8 +174,22 @@ header('Cache-Control: post-check=0, pre-check=0', false);
 header('Pragma: no-cache');
 
 $ip = getClientIp();
-//if the user requested the ISP info, we first try to fetch it using ipinfo.io (if there is no api key set it fails without sending data, it can also fail because of rate limiting or invalid responses), then we try with the offline db, if that also fails (or if ISP info was not requested) we just respond with the IP address
-if(isset($_GET['isp'])){
+// Set HIDE_PROXY_IP to the reverse proxy's IP to avoid publishing that address.
+// Other client addresses and separately collected telemetry are unchanged.
+$proxyIp = getenv('HIDE_PROXY_IP');
+$packIp = function($address){
+    $packed = inet_pton($address);
+    if(is_string($packed) && strlen($packed) === 16 &&
+        substr($packed, 0, 12) === str_repeat("\0", 10)."\xff\xff"){
+        return substr($packed, 12);
+    }
+    return $packed;
+};
+if(is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
+    $packIp($ip) === $packIp($proxyIp)){
+    echo formatResponse_simple('');
+}elseif(isset($_GET['isp'])){
+    //if the user requested the ISP info, we first try to fetch it using ipinfo.io (if there is no api key set it fails without sending data, it can also fail because of rate limiting or invalid responses), then we try with the offline db, if that also fails (or if ISP info was not requested) we just respond with the IP address
     $localIpInfo = getLocalOrPrivateIpInfo($ip);
     //local ip, no need to fetch further information
     if (is_string($localIpInfo)) {

@@ -305,9 +305,12 @@ function populateDropdown(servers) {
     const item = document.createElement("li");
     const link = document.createElement("a");
     link.href = "#";
-    link.innerHTML = `${server.name}${
-      server.sponsorName ? ` <span>(${server.sponsorName})</span>` : ""
-    }`;
+    link.textContent = server.name;
+    if (server.sponsorName) {
+      const sponsor = document.createElement("span");
+      sponsor.textContent = `(${server.sponsorName})`;
+      link.append(" ", sponsor);
+    }
     link.addEventListener("click", () => selectServer(server));
     item.appendChild(link);
     serverList.appendChild(item);
@@ -374,17 +377,19 @@ function startRenderingLoop() {
       const server = testState.speedtest.getSelectedServer();
       selectedServer.textContent = server.name;
       if (server.sponsorName) {
-        sponsor.textContent = `${t("server.sponsor", "Sponsor:")} `;
+        const sponsorLabel = t("server.sponsor", "Sponsor:");
+        sponsor.textContent = `${sponsorLabel} ${server.sponsorName}`;
         if (server.sponsorURL) {
           const link = document.createElement("a");
           link.href = server.sponsorURL;
-          link.textContent = server.sponsorName;
-          sponsor.appendChild(link);
-        } else {
-          sponsor.append(server.sponsorName);
+          if (link.protocol === "http:" || link.protocol === "https:") {
+            link.textContent = server.sponsorName;
+            sponsor.textContent = `${sponsorLabel} `;
+            sponsor.appendChild(link);
+          }
         }
       } else {
-        sponsor.innerHTML = "&nbsp;";
+        sponsor.textContent = "\u00a0";
       }
       testState.selectedServerDirty = false;
     }

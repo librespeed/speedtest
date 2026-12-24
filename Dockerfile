@@ -3,12 +3,16 @@ FROM php:8-apache
 # use docker-php-extension-installer for automatically get the right packages installed
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
 
-# Install extensions and cleanup in a single layer to reduce image size
-RUN install-php-extensions iconv gd pdo pdo_mysql pdo_pgsql pgsql \
+# Apply Debian's Apache security updates before the PHP base image is rebuilt.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade apache2 \
+    && install-php-extensions iconv gd pdo pdo_mysql pdo_pgsql pgsql \
     && rm -f /usr/src/php.tar.xz /usr/src/php.tar.xz.asc \
     && apt-get autoremove -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+RUN a2dismod status
 
 COPY docker/librespeed-php.ini ${PHP_INI_DIR}/conf.d/99-librespeed.ini
 
@@ -22,7 +26,7 @@ COPY frontend/ /speedtest/frontend
 COPY results/*.php /speedtest/results/
 COPY results/*.ttf /speedtest/results/
 
-COPY *.js /speedtest/
+COPY design-switch.js speedtest.js speedtest_worker.js stability_worker.js /speedtest/
 COPY index.html /speedtest/
 COPY index-classic.html /speedtest/
 COPY index-modern.html /speedtest/
@@ -61,7 +65,8 @@ LABEL org.opencontainers.image.licenses="LGPL-3.0-or-later"
 
 # Add health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:${WEBPORT}/ || exit 1
+    CMD if [ "$MODE" = "backend" ]; then endpoint="/empty.php"; else endpoint="/"; fi; \
+        curl -f "http://localhost:${WEBPORT}${endpoint}" > /dev/null || exit 1
 
 # Final touches
 EXPOSE ${WEBPORT}

@@ -1,6 +1,7 @@
 <?php
 
 require_once 'telemetry_db.php';
+require_once 'isp.php';
 
 error_reporting(0);
 putenv('GDFONTPATH='.realpath('.'));
@@ -432,18 +433,7 @@ function formatSpeedtestDataForImage($speedtest)
     // The classic design prints the timestamp whole rather than split in two.
     $speedtest['timestamp'] = formatTimestamp($speedtest['timestamp']);
 
-    $ispinfo = json_decode($speedtest['ispinfo'], true)['processedString'];
-    $dash = strpos($ispinfo, '-');
-    if ($dash !== false) {
-        $ispinfo = substr($ispinfo, $dash + 2);
-        $par = strrpos($ispinfo, '(');
-        if ($par !== false) {
-            $ispinfo = substr($ispinfo, 0, $par);
-        }
-    } else {
-        $ispinfo = '';
-    }
-    $speedtest['ispinfo'] = trim($ispinfo);
+    $speedtest['ispinfo'] = formatResultIsp($speedtest['ispinfo']);
 
     return $speedtest;
 }

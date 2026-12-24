@@ -4,6 +4,7 @@ error_reporting(0);
 header('Content-Type: application/json; charset=utf-8');
 
 require_once 'telemetry_db.php';
+require_once 'isp.php';
 
 /**
  * @param int|float $d
@@ -36,19 +37,7 @@ function formatSpeedtestData($speedtest)
     $speedtest['jitter'] = format($speedtest['jitter']);
     $speedtest['timestamp'] = $speedtest['timestamp'];
 
-    $ispinfo = json_decode($speedtest['ispinfo'], true)['processedString'];
-    $dash = strpos($ispinfo, '-');
-    if ($dash !== false) {
-        $ispinfo = substr($ispinfo, $dash + 2);
-        $par = strrpos($ispinfo, '(');
-        if ($par !== false) {
-            $ispinfo = substr($ispinfo, 0, $par);
-        }
-    } else {
-        $ispinfo = '';
-    }
-
-    $speedtest['ispinfo'] = $ispinfo;
+    $speedtest['ispinfo'] = formatResultIsp($speedtest['ispinfo']);
 
     return $speedtest;
 }
