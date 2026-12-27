@@ -141,34 +141,40 @@
 	<div id="privacyPolicy" style="display:none">
 		<button type="button" class="privacy-close" data-icon="close" aria-label="Close" title="Close" data-i18n-attr="aria-label:dialog.close,title:dialog.close" onclick="I('privacyPolicy').style.display='none'">&times;</button>
 		<h2 data-i18n="privacy.title">Privacy Policy</h2>
-		<p data-i18n="privacy.telemetry">This HTML5 speed test server is configured with telemetry enabled.</p>
-		<h4 data-i18n="privacy.collect-title">What data we collect</h4>
-		<p data-i18n="privacy.collect-intro">At the end of the test, the following data is collected and stored:</p>
-		<ul>
-			<li data-i18n="privacy.item.test-id">Test ID</li>
-			<li data-i18n="privacy.item.time">Time of testing</li>
-			<li data-i18n="privacy.item.results">Test results (download and upload speed, ping and jitter)</li>
-			<li data-i18n="privacy.item.ip">IP address</li>
-			<li data-i18n="privacy.item.isp">ISP information</li>
-			<li data-i18n="privacy.item.location">Approximate location (inferred from IP address, not GPS)</li>
-			<li data-i18n="privacy.item.locale">User agent and browser locale</li>
-			<li data-i18n="privacy.item.log">Test log (contains no personal information)</li>
-		</ul>
-		<h4 data-i18n="privacy.use-title">How we use the data</h4>
-		<p data-i18n="privacy.use-intro">Data collected through this service is used to:</p>
-		<ul>
-			<li data-i18n="privacy.use.share">Allow sharing of test results (sharable image for forums, etc.)</li>
-			<li data-i18n="privacy.use.improve">To improve the service offered to you (for instance, to detect problems on our side)</li>
-		</ul>
-		<p data-i18n="privacy.no-disclosure">No personal information is disclosed to third parties.</p>
-		<h4 data-i18n="privacy.consent-title">Your consent</h4>
-		<p data-i18n="privacy.consent">By starting the test, you consent to the terms of this privacy policy.</p>
-		<h4 data-i18n="privacy.removal-title">Data removal</h4>
-		<p>
-			<span data-i18n="privacy.removal">If you want to have your information deleted, you need to provide either the ID of the test or your IP address. This is the only way to identify your data, without this information we won't be able to comply with your request.</span><br /><br />
-			<span data-i18n="privacy.contact">Contact this email address for all deletion requests:</span>
-			<a href="mailto:PUT@YOUR_EMAIL.HERE">TO BE FILLED BY DEVELOPER</a>.
-		</p>
+		<div id="privacyLocal">
+			<p data-i18n="privacy.local.intro">This server does not collect test results: telemetry is disabled.</p>
+			<p data-i18n="privacy.local.history">The history is saved only in this browser, on this device. The "Clear history" button deletes it.</p>
+		</div>
+		<div id="privacyServer" hidden>
+			<p data-i18n="privacy.telemetry">This HTML5 speed test server is configured with telemetry enabled.</p>
+			<h4 data-i18n="privacy.collect-title">What data we collect</h4>
+			<p data-i18n="privacy.collect-intro">At the end of the test, the following data is collected and stored:</p>
+			<ul>
+				<li data-i18n="privacy.item.test-id">Test ID</li>
+				<li data-i18n="privacy.item.time">Time of testing</li>
+				<li data-i18n="privacy.item.results">Test results (download and upload speed, ping and jitter)</li>
+				<li data-i18n="privacy.item.ip">IP address</li>
+				<li data-i18n="privacy.item.isp">ISP information</li>
+				<li data-i18n="privacy.item.location">Approximate location (inferred from IP address, not GPS)</li>
+				<li data-i18n="privacy.item.locale">User agent and browser locale</li>
+				<li data-i18n="privacy.item.log">Test log (contains no personal information)</li>
+			</ul>
+			<h4 data-i18n="privacy.use-title">How we use the data</h4>
+			<p data-i18n="privacy.use-intro">Data collected through this service is used to:</p>
+			<ul>
+				<li data-i18n="privacy.use.share">Allow sharing of test results (sharable image for forums, etc.)</li>
+				<li data-i18n="privacy.use.improve">To improve the service offered to you (for instance, to detect problems on our side)</li>
+			</ul>
+			<p data-i18n="privacy.no-disclosure">No personal information is disclosed to third parties.</p>
+			<h4 data-i18n="privacy.consent-title">Your consent</h4>
+			<p data-i18n="privacy.consent">By starting the test, you consent to the terms of this privacy policy.</p>
+			<h4 data-i18n="privacy.removal-title">Data removal</h4>
+			<p>
+				<span data-i18n="privacy.removal">If you want to have your information deleted, you need to provide either the ID of the test or your IP address. This is the only way to identify your data, without this information we won't be able to comply with your request.</span><br /><br />
+				<span data-i18n="privacy.contact">Contact this email address for all deletion requests:</span>
+				<a href="mailto:PUT@YOUR_EMAIL.HERE">TO BE FILLED BY DEVELOPER</a>.
+			</p>
+		</div>
 		<div class="closePrivacyPolicy">
 			<a href="#" data-i18n="dialog.close" onclick="I('privacyPolicy').style.display='none';return false;">Close</a>
 		</div>

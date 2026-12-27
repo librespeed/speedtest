@@ -18,7 +18,7 @@ function t(key, fallback, parameters) {
 var worker = null;
 var updater = null;
 var running = false;
-var recordedTest = false; // a finished measurement is saved once
+var currentRun = null; // the settings and the pings of the measurement of the worker
 var allPingData = []; // the whole measurement, for the chart and the CSV
 var latestData = null;
 var alertThresholdMs = 0;
@@ -102,7 +102,7 @@ function discoverServers() {
   var finish = function (best) {
     I("server").innerHTML = "";
     SPEEDTEST_SERVERS.forEach(function (candidate, index) {
-      if (!(candidate.pingT > 0)) return;
+      if (!(candidate.pingT >= 0)) return;
       var option = document.createElement("option");
       option.value = index;
       option.textContent = LibreSpeedI18n.serverName(candidate);
@@ -212,18 +212,21 @@ function workerSettings() {
   return settings;
 }
 
-function onWorkerMessage(currentWorker, event) {
+function onWorkerMessage(currentWorker, run, event) {
   if (worker !== currentWorker) return;
   var data = JSON.parse(event.data);
-  latestData = data;
-  if (data.pingData && data.pingData.length > 0) Array.prototype.push.apply(allPingData, data.pingData);
-  if (alertThresholdMs > 0 && data.currentPing > alertThresholdMs) LibreSpeedStability.beep();
+  if (data.pingData && data.pingData.length > 0) Array.prototype.push.apply(run.pings, data.pingData);
+  // A run cleared with Reset is still saved, but no longer shown
+  if (!run.cleared) {
+    latestData = data;
+    if (alertThresholdMs > 0 && data.currentPing > alertThresholdMs) LibreSpeedStability.beep();
+  }
   if (data.testState >= 4) {
-    if (!recordedTest) {
-      recordedTest = true;
-      recordTest(data);
+    if (!run.recorded) {
+      run.recorded = true;
+      recordTest(data, run);
     }
-    stopTest();
+    if (running) stopTest();
   }
 }
 
@@ -231,8 +234,18 @@ function startTest() {
   if (running || !canStartTest()) return;
   allPingData = [];
   latestData = null;
-  recordedTest = false;
   resetUI();
+  // The controls can change before the last answer of the worker, so what the result is saved with is read now
+  var target = I("targetSelect").value;
+  var run = {
+    duration: parseInt(I("durationSelect").value, 10),
+    target: target,
+    server: target === "libre" && selectedServer ? selectedServer.name || "" : "",
+    pings: allPingData,
+    recorded: false,
+    cleared: false
+  };
+  currentRun = run;
   running = true;
   var button = I("startBtn");
   button.className = "running";
@@ -243,7 +256,7 @@ function startTest() {
   var currentWorker = new Worker("stability_worker.js?r=" + Math.random());
   worker = currentWorker;
   worker.onmessage = function (event) {
-    onWorkerMessage(currentWorker, event);
+    onWorkerMessage(currentWorker, run, event);
   };
   updater = setInterval(function () {
     if (worker) worker.postMessage("status");
@@ -279,6 +292,7 @@ function stopTest() {
 
 function resetTest() {
   if (running) abortTest();
+  if (currentRun) currentRun.cleared = true;
   allPingData = [];
   latestData = null;
   resetUI();
@@ -312,7 +326,7 @@ function updateUI() {
   I("statAvg").textContent = format(d.avgPing);
   I("statMin").textContent = d.minPing > 0 ? format(d.minPing) : "--";
   I("statMax").textContent = format(d.maxPing);
-  I("statJitter").textContent = format(d.jitter);
+  I("statJitter").textContent = LibreSpeedStability.formatJitter(d.jitter, d.avgPing);
   I("statLoss").textContent = d.totalSamples > 0 ? d.packetLoss.toFixed(1) : "--";
   I("statElapsed").textContent = formatTime(d.elapsed);
   showRating(d);
@@ -473,7 +487,7 @@ function shareSummary(entry) {
       time: formatTime(entry.duration),
       rating: LibreSpeedStability.ratingLabel(rating),
       avg: format(entry.avg),
-      jitter: format(entry.jitter),
+      jitter: LibreSpeedStability.formatJitter(entry.jitter, entry.avg),
       min: format(entry.min),
       max: format(entry.max),
       loss: entry.loss.toFixed(1)
@@ -635,7 +649,8 @@ var testHistory = LibreSpeedHistory.create({
           return t("history.col-jitter", "Jitter (ms)");
         },
         value: function (rows) {
-          return LibreSpeedStability.format(periodFigures(rows).jitter);
+          var figures = periodFigures(rows);
+          return LibreSpeedStability.formatJitter(figures.jitter, figures.average);
         }
       },
       {
@@ -690,7 +705,7 @@ var testHistory = LibreSpeedHistory.create({
       [t("history.rating", "Rating"), LibreSpeedStability.ratingLabel(rating), "history-badge " + rating],
       [t("history.minimum", "Minimum"), format(entry.min) + " ms"],
       [t("history.maximum", "Maximum"), format(entry.max) + " ms"],
-      [t("metric.jitter", "Jitter"), format(entry.jitter) + " ms"]
+      [t("metric.jitter", "Jitter"), LibreSpeedStability.formatJitter(entry.jitter, entry.avg) + " ms"]
     ];
   },
   canShare: canShare,
@@ -707,21 +722,20 @@ var testHistory = LibreSpeedHistory.create({
   }
 });
 
-function recordTest(data) {
+function recordTest(data, run) {
   try {
     testHistory.add({
       date: Date.now(),
-      duration: parseInt(I("durationSelect").value, 10),
+      duration: run.duration,
       avg: data.avgPing,
       min: data.minPing,
       max: data.maxPing,
       jitter: data.jitter,
       loss: data.packetLoss,
-      // The target is read when the result is saved, as the duration is: the selector is disabled during the test
-      target: I("targetSelect").value,
-      server: I("targetSelect").value === "libre" && selectedServer ? selectedServer.name || "" : "",
+      target: run.target,
+      server: run.server,
       complete: data.testState === 4,
-      pings: allPingData.slice()
+      pings: run.pings.slice()
     });
   } catch (error) {
     // The history is a convenience, it must not break the page

@@ -187,6 +187,7 @@ header.brand .tagline {
   border-color: var(--danger-border);
 }
 
+#startStopBtn:disabled,
 #startBtn.disabled {
   color: var(--muted);
   border-color: var(--border);
@@ -194,6 +195,7 @@ header.brand .tagline {
   opacity: 0.8;
 }
 
+#startStopBtn:disabled:hover,
 #startBtn.disabled:hover {
   box-shadow: none;
 }
