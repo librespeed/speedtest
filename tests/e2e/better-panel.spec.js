@@ -31,7 +31,7 @@ test("the panel of the speed test page has four sections in order, without the c
   await expect(sectionTitles(page)).toHaveText(["Appearance", "Page", "Accessibility", "Language"]);
   const ids = section => itemsOf(page, section).evaluateAll(nodes => nodes.map(node => node.dataset.panelItem));
   expect(await ids("appearance")).toEqual(["mode", "brand", "radius-button", "radius-card"]);
-  expect(await ids("page")).toEqual(["icons", "font", "footer"]);
+  expect(await ids("page")).toEqual(["icons", "background", "font", "footer"]);
   expect(await ids("accessibility")).toEqual(["text-size", "contrast"]);
   expect(await ids("language")).toEqual(["language"]);
   await expect(page.locator(".panel-main .panel-title")).toHaveText([
@@ -40,6 +40,7 @@ test("the panel of the speed test page has four sections in order, without the c
     "Button rounding",
     "Box rounding",
     "Icons",
+    "Background",
     "Font",
     "Footer style",
     "Text size"
@@ -50,7 +51,7 @@ test("the stability page adds the chart style at the end of the page section", a
   await openPanel(page, "/stability-better.html");
   await expect(sectionTitles(page)).toHaveText(["Appearance", "Page", "Accessibility", "Language"]);
   const ids = await itemsOf(page, "page").evaluateAll(nodes => nodes.map(node => node.dataset.panelItem));
-  expect(ids).toEqual(["icons", "font", "footer", "chart"]);
+  expect(ids).toEqual(["icons", "background", "font", "footer", "chart"]);
 });
 
 test("one section is open at a time, and the first one is open at the start", async ({ page }) => {
@@ -108,6 +109,25 @@ test("the section headings follow the language of the page", async ({ page }) =>
   await page.goto(`${staticRepositoryUrl}/stability-better.html?lang=sv`);
   await page.locator(".panel-button").click();
   await expect(sectionTitles(page)).toHaveText(["Utseende", "Sida", "Tillgänglighet", "Språk"]);
+});
+
+test("the packs of the background open in the second column while the page section is open", async ({ page }) => {
+  await openPanel(page, "/index-better.html");
+  await openSection(page, "page");
+  await expect(page.locator(".panel-side")).toBeHidden();
+  await page.getByRole("radio", { name: "Packs" }).click();
+  await expect(page.locator(".panel-side")).toBeVisible();
+  await expect(page.locator(".panel-side .panel-side-heading")).toHaveText("Background");
+  await expect(page.locator(".panel-side .panel-title")).toHaveText(["Packs", "Show a new photo"]);
+
+  // The second column belongs to the page section: it goes away with it and comes back with it
+  await heading(page, "appearance").click();
+  await expect(page.locator(".panel-side")).toBeHidden();
+  await heading(page, "page").click();
+  await expect(page.locator(".panel-side")).toBeVisible();
+
+  await page.getByRole("radio", { name: "None" }).click();
+  await expect(page.locator(".panel-side")).toBeHidden();
 });
 
 test("high contrast hides the appearance section and keeps the others", async ({ page }) => {

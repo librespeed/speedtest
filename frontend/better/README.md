@@ -17,6 +17,7 @@ saved choice.
 | ------------------------------ | --------------------------- |
 | Mode: auto, light or dark      | `?theme=auto\|light\|dark`  |
 | Brand color (12 colors)        | `?brand=blue` (see `theme.js`) |
+| Photo background               | `?background=<id>`          |
 | Footer style                   | `?footer=text\|chips\|bar`  |
 | Font: system, Inter, Sora, Manrope | `?font=sora`            |
 | Icon set (see `icons/README.md`) | `?icons=lucide`           |
@@ -25,6 +26,8 @@ saved choice.
 
 Without `?lang=`, the language is the first supported one of the browser. The history of the tests is kept in the
 browser only.
+
+The photo background is off by default; the photos are served from this folder (see `backgrounds/README.md`).
 
 ## Site defaults
 
