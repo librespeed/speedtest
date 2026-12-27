@@ -33,6 +33,17 @@ test.describe('Runtime mode smoke coverage', () => {
     await expect(modernStartButton(page)).toBeVisible();
   });
 
+  test('static files are served with cache lifetimes and nosniff', async ({ request }) => {
+    for (const base of [baseUrls.standalone, baseUrls.standaloneAlpine]) {
+      const script = await request.get(`${base}/speedtest.js`);
+      expect(script.headers()['cache-control']).toBe('public, max-age=86400');
+      expect(script.headers()['x-content-type-options']).toBe('nosniff');
+
+      const settings = await request.get(`${base}/settings.json`);
+      expect(settings.headers()['cache-control']).toBeUndefined();
+    }
+  });
+
   test('backend exposes only local backend contract endpoints', async ({ request }) => {
     for (const endpoint of ['/empty.php', '/garbage.php', '/getIP.php']) {
       const response = await request.get(`${baseUrls.backend}${endpoint}`);

@@ -36,6 +36,7 @@ COPY favicon.ico /speedtest/
 COPY manifest.webmanifest /speedtest/
 COPY images/ /speedtest/images/
 
+COPY docker/librespeed-headers.conf /speedtest/
 COPY docker/entrypoint.sh /
 
 # Prepare default environment variables
