@@ -3,17 +3,22 @@
 `index-better.html` and `stability-better.html` are alternative versions of the classic speed test and of the stability
 test, with the same features and a different look. The other pages are not changed. The assets are in this folder:
 
-- `styling/`: the color tokens (`tokens.css`), the layout (`better.css`), high contrast and the icons
+- `styling/`: the color tokens (`tokens.css`), the layout (`better.css`), high contrast, the icons, the theme panel and the font sets
 - `javascript/`: the page scripts (`index.js`, `stability.js`) and the modules they use
 - `locales/`: the translations (en, pt, es, sv, de)
-- `icons/` (see its README) and `vendor/` (uPlot, MIT), served from here so nothing leaves the server
+- `icons/` (see its README) `fonts/` (SIL Open Font License) and `vendor/` (uPlot, MIT), served from here so nothing leaves the server
 
 ## Options
+
+The round button in the top right corner opens a panel with every option, kept in the browser. The URL wins over the
+saved choice.
 
 | Option                         | URL parameter               |
 | ------------------------------ | --------------------------- |
 | Mode: auto, light or dark      | `?theme=auto\|light\|dark`  |
 | Brand color (12 colors)        | `?brand=blue` (see `theme.js`) |
+| Footer style                   | `?footer=text\|chips\|bar`  |
+| Font: system, Inter, Sora, Manrope | `?font=sora`            |
 | Icon set (see `icons/README.md`) | `?icons=lucide`           |
 | Weight of the icons            | `?weight=bold`              |
 | Language                       | `?lang=en\|pt\|es\|sv\|de`  |
