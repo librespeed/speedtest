@@ -525,6 +525,24 @@ test("speed test: a slash in the query does not change the link of a result", as
   expect(link).toBe(`${staticRepositoryUrl}/results/?id=57&style=modern`);
 });
 
+test("speed test: a telemetry level that sends nothing asks nothing", async ({ page }) => {
+  await mockTelemetry(page, "none");
+  await page.goto(`${staticRepositoryUrl}/index-better.html`);
+  await page.evaluate(() => LibreSpeedConsent.ready);
+  expect(await page.evaluate(() => LibreSpeedConsent.telemetryEnabled())).toBe(false);
+});
+
+test("speed test: aborting brings the Start button back", async ({ page }) => {
+  await mockTelemetry(page, "off");
+  await open(page, "/index-better.html");
+  const button = page.locator("#startStopBtn");
+  await button.click();
+  await expect(button).toHaveText("Abort");
+  await button.click();
+  await expect(button).toHaveText("Start");
+  await expect(button).not.toHaveClass(/running/);
+});
+
 function speedEntry(extra) {
   return { date: Date.now(), dl: 250, ul: 100, ping: 8, jitter: 1, ip: "203.0.113.5", conn: "multi", ...extra };
 }

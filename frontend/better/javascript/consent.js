@@ -1,7 +1,7 @@
 /* exported LibreSpeedConsent */
 /**
- * The privacy consent of the better pages: when the server has telemetry (telemetry_level in settings.json is not
- * off), the first start of a test asks the person to accept the privacy policy. The answer is kept in the browser
+ * The privacy consent of the better pages: when the server has telemetry (telemetry_level in settings.json is basic,
+ * full or debug), the first start of a test asks the person to accept the privacy policy. The answer is kept in the browser
  * for a year, so it is not asked again.
  *
  * LibreSpeedConsent.ready                   a promise that resolves once the settings of the server were read
@@ -30,7 +30,8 @@ var LibreSpeedConsent = (function () {
     .then(function (settings) {
       if (settings && typeof settings === "object") loaded = settings;
       var level = loaded.telemetry_level;
-      enabled = !!level && ["off", "disabled", "false"].indexOf(level) < 0;
+      // The values the worker sends a result with. Anything else ("off", "none"...) means no telemetry
+      enabled = ["basic", "full", "debug"].indexOf(level) >= 0;
     })
     .catch(function () {
       // Without the settings of the server there is no telemetry to agree to
