@@ -39,6 +39,13 @@ test.describe('Runtime mode smoke coverage', () => {
       expect(script.headers()['cache-control']).toBe('public, max-age=86400');
       expect(script.headers()['x-content-type-options']).toBe('nosniff');
 
+      for (const image of ['/frontend/images/favicon.svg', '/frontend/images/background.jpeg']) {
+        const response = await request.get(`${base}${image}`);
+        expect(response.headers()['cache-control'], image).toBe('public, max-age=2592000');
+      }
+      const locale = await request.get(`${base}/frontend/locales/en.json`);
+      expect(locale.headers()['cache-control']).toBe('public, max-age=86400');
+
       const settings = await request.get(`${base}/settings.json`);
       expect(settings.headers()['cache-control']).toBeUndefined();
     }

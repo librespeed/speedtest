@@ -271,7 +271,7 @@ fi
 # Cache lifetimes and nosniff for the static files
 {
   printf '<IfModule !headers_module>\n  LoadModule headers_module %s\n</IfModule>\n' "$headers_mod"
-  cat /speedtest/librespeed-headers.conf
+  cat /librespeed-headers.conf
 } >"$headers_conf"
 
 # Allow selection of Apache port for network_mode: host
