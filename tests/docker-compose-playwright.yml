@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile
     environment:
       - MODE=backend
+      # A frontend variable on a backend node must not stop the container
+      - DESIGN_SWITCH=false
       - WEBPORT=8080
 
   standalone:

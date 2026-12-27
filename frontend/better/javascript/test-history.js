@@ -519,6 +519,9 @@ var LibreSpeedHistory = (function () {
 
   function csvField(value) {
     var content = value === null || value === undefined ? "" : String(value);
+    // A text that a spreadsheet would run as a formula (a server name from a remote list) is kept as text. Numbers,
+    // signed or with a percent sign, stay as they are
+    if (/^\s*[=+\-@]|^[\t\r]/.test(content) && !/^[+-]?\d+(\.\d+)?%?$/.test(content)) content = "'" + content;
     return /[",\r\n]/.test(content) ? '"' + content.replace(/"/g, '""') + '"' : content;
   }
 

@@ -499,8 +499,8 @@ var LibreSpeedChart = (function () {
     bindHover(canvas);
     var ctx = canvas.getContext("2d");
     var ratio = window.devicePixelRatio || 1;
-    var W = canvas.clientWidth * ratio;
-    var H = canvas.clientHeight * ratio;
+    var W = Math.round(canvas.clientWidth * ratio);
+    var H = Math.round(canvas.clientHeight * ratio);
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;

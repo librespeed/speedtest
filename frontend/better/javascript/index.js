@@ -32,8 +32,8 @@ var telemetryEnabled = false;
 // The link of the result and its picture come from the server, which only gives a test an id with telemetry. The picture is
 // drawn in the modern style, which is the one that reads best (results/index.php also draws a classic one)
 function resultUrl(entry) {
-  var base = window.location.href.substring(0, window.location.href.lastIndexOf("/"));
-  return base + "/results/?id=" + entry.testId + "&style=modern";
+  // Relative to the page, so a slash in its query does not count
+  return new URL("results/?id=" + encodeURIComponent(entry.testId) + "&style=modern", window.location.href).href;
 }
 
 // The icon of a button of the pill. Without icons the button shows its text.
@@ -271,10 +271,16 @@ function startStop() {
 
 function startTest() {
   if (s.getState() == 3) return;
+  // The settings of the server (settings.json), as the modern design applies them. The connection mode comes after, so
+  // the choice of the person wins
+  var settings = LibreSpeedConsent.settings();
+  Object.keys(settings).forEach(function (key) {
+    s.setParameter(key, settings[key]);
+  });
   applyConnMode();
   // The result goes to the server (results/telemetry.php) only when settings.json turns the telemetry on, which is also
   // when the privacy policy is asked first (consent.js). Without it the test has no id and nothing to share.
-  s.setParameter("telemetry_level", LibreSpeedConsent.telemetryEnabled() ? "basic" : "off");
+  if (!LibreSpeedConsent.telemetryEnabled()) s.setParameter("telemetry_level", "off");
   setRunningUI(true);
   s.onupdate = function (data) {
     uiData = data;

@@ -97,6 +97,14 @@ test("the latest results are saved as a file with one line for each row of the s
   ]);
 });
 
+test("a server name that looks like a formula is saved as text", async ({ page }) => {
+  await openSpeed(page, {
+    [SPEED_SUMMARY]: { v: 1, rows: [speedRow("2026-10-09T15:00:00Z", 300, { server: "=HYPERLINK(1)", id: "1" })] }
+  });
+  const file = await saved(page);
+  expect(lines(file.text)[1]).toBe("2026-10-09 12:00,300,10,5,1,multi,'=HYPERLINK(1),1");
+});
+
 test("a period is saved with the columns of the table, a number without its unit", async ({ page }) => {
   await openSpeed(page, {
     [SPEED_SUMMARY]: {
