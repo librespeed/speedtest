@@ -356,10 +356,8 @@ async function mockTelemetry(page, level) {
   await page.route("**/settings.json*", route => route.fulfill({ json: { telemetry_level: level } }));
 }
 
-for (const { name, path } of [
-  { name: "speed test", path: "/index-better.html" },
-  { name: "stability", path: "/stability-better.html" }
-]) {
+// The stability page sends nothing to the server, so only the speed test asks
+for (const { name, path } of [{ name: "speed test", path: "/index-better.html" }]) {
   test(`${name}: without telemetry the test starts without asking`, async ({ page }) => {
     await mockTelemetry(page, "off");
     await page.goto(`${staticRepositoryUrl}${path}`);
@@ -424,17 +422,33 @@ test("speed test: the Start button asks before the test and the policy can be re
   await expect(page.locator("#privacyPolicy")).toBeVisible();
 });
 
-test("stability: the Start button asks before the measurement", async ({ page }) => {
+test("stability: nothing is sent to the server, so nothing is asked", async ({ page }) => {
   await mockTelemetry(page, "basic");
   await page.goto(`${staticRepositoryUrl}/stability-better.html`);
   await page.locator("#targetSelect").selectOption({ label: "Google" });
   await page.locator("#startBtn").click();
-  await expect(page.locator("#consentDialog")).toBeVisible();
-  await expect(page.locator("#startBtn")).not.toHaveClass(/running/);
-  await page.locator("#consentDialog .consent-accept").click();
   await expect(page.locator("#startBtn")).toHaveClass(/running/);
+  await expect(page.locator("#consentDialog")).toHaveCount(0);
   await page.locator("#startBtn").click();
-  await expect(page.locator("#startBtn")).not.toHaveClass(/running/);
+});
+
+test("speed test: the settings of the server apply, and the connection chosen wins", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("librespeed-better-consent", String(Date.now())));
+  await page.route("**/settings.json*", route =>
+    route.fulfill({ json: { telemetry_level: "full", time_dl_max: 7, xhr_dlMultistream: 9 } })
+  );
+  await open(page, "/index-better.html");
+  await page.locator('[data-conn="single"]').click();
+  await page.locator("#startStopBtn").click();
+  await expect
+    .poll(() => page.evaluate("s._settings"))
+    .toMatchObject({ telemetry_level: "full", time_dl_max: 7, xhr_dlMultistream: 1 });
+});
+
+test("speed test: a slash in the query does not change the link of a result", async ({ page }) => {
+  await open(page, "/index-better.html", "?from=a/b");
+  const link = await page.evaluate("resultUrl({ testId: '57' })");
+  expect(link).toBe(`${staticRepositoryUrl}/results/?id=57&style=modern`);
 });
 
 function speedEntry(extra) {

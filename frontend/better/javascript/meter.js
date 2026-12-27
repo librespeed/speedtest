@@ -26,8 +26,8 @@ var LibreSpeedMeter = (function () {
   function geometry(canvas) {
     var context = canvas.getContext("2d");
     var ratio = window.devicePixelRatio || 1;
-    var width = canvas.clientWidth * ratio;
-    var height = canvas.clientHeight * ratio;
+    var width = Math.round(canvas.clientWidth * ratio);
+    var height = Math.round(canvas.clientHeight * ratio);
     if (canvas.width === width && canvas.height === height) {
       context.clearRect(0, 0, width, height);
     } else {

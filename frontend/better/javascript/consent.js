@@ -6,6 +6,7 @@
  *
  * LibreSpeedConsent.ready                   a promise that resolves once the settings of the server were read
  * LibreSpeedConsent.telemetryEnabled()      whether the server has telemetry (after ready)
+ * LibreSpeedConsent.settings()              the content of settings.json (after ready)
  * LibreSpeedConsent.ensure(proceed)         calls proceed now, or after the person accepts the policy
  */
 var LibreSpeedConsent = (function () {
@@ -14,6 +15,7 @@ var LibreSpeedConsent = (function () {
   var KEY = "librespeed-better-consent";
   var VALID_DAYS = 365;
   var enabled = false;
+  var loaded = {};
 
   // Text shown by this file, in the language of the page when LibreSpeedI18n is loaded
   function text(key, fallback) {
@@ -26,7 +28,8 @@ var LibreSpeedConsent = (function () {
       return response.json();
     })
     .then(function (settings) {
-      var level = settings && settings.telemetry_level;
+      if (settings && typeof settings === "object") loaded = settings;
+      var level = loaded.telemetry_level;
       enabled = !!level && ["off", "disabled", "false"].indexOf(level) < 0;
     })
     .catch(function () {
@@ -120,6 +123,9 @@ var LibreSpeedConsent = (function () {
     telemetryEnabled: function () {
       return enabled;
     },
-    ensure: ensure
+    ensure: ensure,
+    settings: function () {
+      return loaded;
+    }
   };
 })();
