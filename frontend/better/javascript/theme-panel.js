@@ -77,6 +77,10 @@
     refreshAll();
   }
 
+  function contrast() {
+    return document.documentElement.classList.contains("high-contrast");
+  }
+
   // The section open when the panel is built: the last one opened, else the first one that is not hidden
   function firstSection() {
     var saved = null;
@@ -86,8 +90,9 @@
       // No saved choice
     }
     if (saved === "none") return null;
-    for (var i = 0; i < sections.length; i++) if (sections[i].id === saved) return saved;
-    return document.documentElement.classList.contains("high-contrast") ? "page" : sections[0].id;
+    for (var i = 0; i < sections.length; i++)
+      if (sections[i].id === saved && !(contrast() && saved === "appearance")) return saved;
+    return contrast() ? "page" : sections[0].id;
   }
 
   // A section: a heading button and a box for its options. The box is named by the heading for screen readers.
@@ -143,6 +148,30 @@
     return holder;
   }
 
+  // The radio groups work from the keyboard as native ones: Tab reaches the chosen button, the arrows move and choose
+  function arrowKeys(group) {
+    group.addEventListener("keydown", function (event) {
+      var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      var buttons = Array.prototype.slice.call(group.querySelectorAll('[role="radio"]'));
+      var at = buttons.indexOf(event.target);
+      if (!step || at < 0) return;
+      event.preventDefault();
+      var next = buttons[(at + step + buttons.length) % buttons.length];
+      next.focus();
+      next.click();
+    });
+  }
+
+  function roving(buttons) {
+    var chosen = buttons.some(function (button) {
+      return button.getAttribute("aria-checked") === "true";
+    });
+    buttons.forEach(function (button, index) {
+      var stop = chosen ? button.getAttribute("aria-checked") === "true" : index === 0;
+      button.tabIndex = stop ? 0 : -1;
+    });
+  }
+
   // A group of radio buttons. items: [{ id, label: function () { return "text"; } }]
   function radios(box, columns, labelKey, labelFallback, items, current, pick) {
     var group = element("div", "panel-options" + (columns ? " " + columns : ""), { role: "radiogroup" });
@@ -160,7 +189,9 @@
         buttons[index].textContent = item.label();
         buttons[index].setAttribute("aria-checked", String(item.id === current()));
       });
+      roving(buttons);
     });
+    arrowKeys(group);
     box.appendChild(group);
     return group;
   }
@@ -205,7 +236,9 @@
         buttons[index].setAttribute("aria-label", name);
         buttons[index].setAttribute("aria-checked", String(color.id === Theme.brand()));
       });
+      roving(buttons);
     });
+    arrowKeys(group);
     box.appendChild(group);
   }
 
@@ -230,7 +263,9 @@
         buttons[index].setAttribute("aria-label", name);
         buttons[index].setAttribute("aria-checked", String(index === Theme.radius(kind)));
       });
+      roving(buttons);
     });
+    arrowKeys(group);
     box.appendChild(group);
   }
 
@@ -633,7 +668,8 @@
     refresh(function () {
       button.setAttribute("aria-label", t("panel.open", "Customize theme"));
       box.setAttribute("aria-label", t("panel.open", "Customize theme"));
-      button.innerHTML = Icons ? Icons.html(Theme.isDark() ? "sun" : "moon", 18) : "";
+      var icon = Icons ? Icons.html(Theme.isDark() ? "sun" : "moon", 18) : "";
+      button.innerHTML = icon || "\u25d0";
     });
 
     var opened = false;
@@ -672,5 +708,9 @@
   window.addEventListener("fontchange", refreshAll);
   window.addEventListener("backgroundchange", refreshAll);
   window.addEventListener("iconschange", refreshAll);
+  window.addEventListener("accessibilitychange", function () {
+    var open = document.querySelector('[data-panel-section="appearance"] > [aria-expanded="true"]');
+    if (contrast() && open) showSection("page", false);
+  });
   build();
 })();
