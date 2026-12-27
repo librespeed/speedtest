@@ -16,6 +16,8 @@ function t(key, fallback, parameters) {
 
 function format(value) {
   value = Number(value);
+  // A measurement that failed comes as "Fail"
+  if (isNaN(value)) return "--";
   if (value < 10) return value.toFixed(2);
   if (value < 100) return value.toFixed(1);
   return value.toFixed(0);
@@ -295,9 +297,11 @@ function startTest() {
     uiData = data;
   };
   s.onend = function (aborted) {
+    // The engine can report a normal end after an abort (a telemetry answer that was already on its way)
+    var cancelled = aborted || aborting;
     aborting = false;
     setRunningUI(false);
-    if (aborted) {
+    if (cancelled) {
       // Nothing of an aborted test stays on the page
       uiData = null;
       applyConnMode();

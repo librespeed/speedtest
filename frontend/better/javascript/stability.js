@@ -102,7 +102,7 @@ function discoverServers() {
   var finish = function (best) {
     I("server").innerHTML = "";
     SPEEDTEST_SERVERS.forEach(function (candidate, index) {
-      if (!(candidate.pingT > 0)) return;
+      if (!(candidate.pingT >= 0)) return;
       var option = document.createElement("option");
       option.value = index;
       option.textContent = LibreSpeedI18n.serverName(candidate);

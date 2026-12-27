@@ -124,13 +124,16 @@ test("speed test: a new result goes to the summary with the server of the test",
 test("stability: a finished measurement keeps its target, a stopped one stays out of the summary", async ({ page }) => {
   await page.clock.setFixedTime(new Date(T1));
   await openStability(page);
-  await page.locator("#targetSelect").selectOption({ label: "Google" });
-  await page.evaluate(() =>
-    recordTest({ testState: 4, avgPing: 12.3, minPing: 8, maxPing: 30, jitter: 1.5, packetLoss: 0 })
+  // What startTest() reads from the controls
+  const run = { duration: 60, target: "https://www.google.com/generate_204", server: "", pings: [] };
+  await page.evaluate(
+    run => recordTest({ testState: 4, avgPing: 12.3, minPing: 8, maxPing: 30, jitter: 1.5, packetLoss: 0 }, run),
+    run
   );
   await page.clock.setFixedTime(new Date(T2));
-  await page.evaluate(() =>
-    recordTest({ testState: 5, avgPing: 20, minPing: -1, maxPing: 40, jitter: 2, packetLoss: 0 })
+  await page.evaluate(
+    run => recordTest({ testState: 5, avgPing: 20, minPing: -1, maxPing: 40, jitter: 2, packetLoss: 0 }, run),
+    run
   );
   const detail = await stored(page, STABILITY);
   expect(detail).toHaveLength(2);

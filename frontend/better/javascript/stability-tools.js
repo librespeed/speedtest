@@ -79,5 +79,12 @@ var LibreSpeedStability = (function () {
     URL.revokeObjectURL(url);
   }
 
-  return { format: format, formatJitter: formatJitter, rating: rating, ratingLabel: ratingLabel, beep: beep, downloadCsv: downloadCsv };
+  return {
+    format: format,
+    formatJitter: formatJitter,
+    rating: rating,
+    ratingLabel: ratingLabel,
+    beep: beep,
+    downloadCsv: downloadCsv
+  };
 })();
