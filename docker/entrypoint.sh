@@ -199,7 +199,7 @@ fi
 if [ "$MODE" != "backend" ] && [ "$USE_NEW_DESIGN" == "true" ]; then
   sed -i 's/"useNewDesign": false/"useNewDesign": true/' /var/www/html/config.json
 fi
-if [ "$DESIGN_SWITCH" == "false" ]; then
+if [ "$MODE" != "backend" ] && [ "$DESIGN_SWITCH" == "false" ]; then
   sed -i 's/"designSwitch": true/"designSwitch": false/' /var/www/html/config.json
 fi
 

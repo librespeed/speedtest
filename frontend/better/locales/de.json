@@ -192,5 +192,10 @@
   "share.failed": "Fehlgeschlagen",
   "share.image-alt": "Testergebnisse als Grafik",
   "share.stability-text": "LibreSpeed-Stabilitätstest, {time}: {rating}. Durchschnitt {avg} ms, Jitter {jitter} ms, Min. {min} ms, Max. {max} ms, fehlgeschlagene Anfragen {loss}%.",
-  "stability.target": "Ziel"
+  "stability.target": "Ziel",
+  "background.pack-abstract": "Bunt abstrakt",
+  "background.pack-dark": "Dunkel abstrakt",
+  "background.pack-soft": "Sanfte Verläufe",
+  "background.pack-scenery": "Landschaften",
+  "background.pack-quiet": "Ruhige Ecken"
 }

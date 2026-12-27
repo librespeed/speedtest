@@ -155,12 +155,17 @@ var LibreSpeedChart = (function () {
     }
   }
 
+  // The font chosen in the theme panel
+  function chartFont() {
+    return window.LibreSpeedFont ? window.LibreSpeedFont.family("body", "sans-serif") : "sans-serif";
+  }
+
   // Sizes and scales shared by all the layers. dp is the device pixel ratio times the text size scale
   function makeLayout(ctx, box, v) {
     var W = box.W;
     var H = box.H;
     var dp = box.dp;
-    ctx.font = 11 * dp + "px sans-serif";
+    ctx.font = 11 * dp + "px " + chartFont();
     ctx.textBaseline = "middle";
     var gutter = GUTTER * dp;
     var left = Math.max(gutter, ctx.measureText(String(v.yMax)).width + 8 * dp);
@@ -499,8 +504,8 @@ var LibreSpeedChart = (function () {
     bindHover(canvas);
     var ctx = canvas.getContext("2d");
     var ratio = window.devicePixelRatio || 1;
-    var W = canvas.clientWidth * ratio;
-    var H = canvas.clientHeight * ratio;
+    var W = Math.round(canvas.clientWidth * ratio);
+    var H = Math.round(canvas.clientHeight * ratio);
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;

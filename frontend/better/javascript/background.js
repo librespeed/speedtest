@@ -44,6 +44,8 @@ var LibreSpeedBackground = (function () {
   var credit = null;
   var styled = false;
   var ticket = 0;
+  var retry = null;
+  var shown = null; // the photo on the screen, which is the one the credit names
   var timer = null;
   var explicit = null;
 
@@ -255,13 +257,25 @@ var LibreSpeedBackground = (function () {
   }
 
   function clear() {
+    shown = null;
+    window.clearTimeout(retry);
     root.removeAttribute("data-background");
     if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
     layer = null;
     paintCredit(null);
   }
 
+  // No photo is fetched with the data saver on, nor changed while a test runs
   function paint(photo) {
+    if (saveData()) return;
+    if (busy() && layer) {
+      window.clearTimeout(retry);
+      retry = window.setTimeout(function () {
+        paint(photo);
+      }, 5000);
+      return;
+    }
+    window.clearTimeout(retry);
     var mine = ++ticket;
     load().then(function () {
       addStyle();
@@ -269,6 +283,12 @@ var LibreSpeedBackground = (function () {
       var image = new Image();
       image.onload = function () {
         if (mine !== ticket) return;
+        // A test may have started while the photo was loading
+        if (busy() && layer) {
+          paint(photo);
+          return;
+        }
+        shown = photo;
         var fresh = !layer;
         if (fresh) {
           layer = document.createElement("div");
@@ -388,7 +408,7 @@ var LibreSpeedBackground = (function () {
     options.at = Date.now();
     writeStore();
     schedule();
-    paintCredit(find(options.id));
+    paintCredit(shown);
     notify();
     return true;
   }
@@ -398,7 +418,7 @@ var LibreSpeedBackground = (function () {
     options.at = Date.now();
     writeStore();
     schedule();
-    paintCredit(find(options.id));
+    paintCredit(shown);
     notify();
   }
 
@@ -406,6 +426,7 @@ var LibreSpeedBackground = (function () {
     options.match = !!match;
     writeStore();
     notify();
+    fitTheme();
   }
 
   // Show the photo the options ask for: the one saved, or a new one when it is time
@@ -447,12 +468,12 @@ var LibreSpeedBackground = (function () {
 
   // The buttons of the credit are drawn again with the icons of a new icon set
   window.addEventListener("iconschange", function () {
-    if (credit) paintCredit(find(options.id));
+    if (credit) paintCredit(shown);
   });
 
-  // A new photo that fits the mode when the page changes from dark to light or back
-  window.addEventListener("themechange", function () {
-    if (explicit || options.mode !== "packs" || !options.match || !photos.length) return;
+  // A new photo that fits the mode, when matching and the one on the screen does not
+  function fitTheme() {
+    if (explicit || options.mode !== "packs" || !options.match || !photos.length || saveData()) return;
     var current = find(options.id);
     if (current && current.tone !== wantedTone() && !busy()) {
       var photo = pick();
@@ -463,7 +484,10 @@ var LibreSpeedBackground = (function () {
         notify();
       }
     }
-  });
+  }
+
+  // The page changes from dark to light or back
+  window.addEventListener("themechange", fitTheme);
 
   return {
     load: load,

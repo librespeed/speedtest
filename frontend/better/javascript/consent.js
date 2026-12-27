@@ -1,11 +1,12 @@
 /* exported LibreSpeedConsent */
 /**
- * The privacy consent of the better pages: when the server has telemetry (telemetry_level in settings.json is not
- * off), the first start of a test asks the person to accept the privacy policy. The answer is kept in the browser
+ * The privacy consent of the better pages: when the server has telemetry (telemetry_level in settings.json is basic,
+ * full or debug), the first start of a test asks the person to accept the privacy policy. The answer is kept in the browser
  * for a year, so it is not asked again.
  *
  * LibreSpeedConsent.ready                   a promise that resolves once the settings of the server were read
  * LibreSpeedConsent.telemetryEnabled()      whether the server has telemetry (after ready)
+ * LibreSpeedConsent.settings()              the content of settings.json (after ready)
  * LibreSpeedConsent.ensure(proceed)         calls proceed now, or after the person accepts the policy
  */
 var LibreSpeedConsent = (function () {
@@ -14,6 +15,7 @@ var LibreSpeedConsent = (function () {
   var KEY = "librespeed-better-consent";
   var VALID_DAYS = 365;
   var enabled = false;
+  var loaded = {};
 
   // Text shown by this file, in the language of the page when LibreSpeedI18n is loaded
   function text(key, fallback) {
@@ -26,8 +28,10 @@ var LibreSpeedConsent = (function () {
       return response.json();
     })
     .then(function (settings) {
-      var level = settings && settings.telemetry_level;
-      enabled = !!level && ["off", "disabled", "false"].indexOf(level) < 0;
+      if (settings && typeof settings === "object") loaded = settings;
+      var level = loaded.telemetry_level;
+      // The values the worker sends a result with. Anything else ("off", "none"...) means no telemetry
+      enabled = ["basic", "full", "debug"].indexOf(level) >= 0;
     })
     .catch(function () {
       // Without the settings of the server there is no telemetry to agree to
@@ -120,6 +124,9 @@ var LibreSpeedConsent = (function () {
     telemetryEnabled: function () {
       return enabled;
     },
-    ensure: ensure
+    ensure: ensure,
+    settings: function () {
+      return loaded;
+    }
   };
 })();

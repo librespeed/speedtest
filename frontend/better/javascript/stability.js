@@ -190,7 +190,7 @@ function updateStartButtonState() {
 // Start/Stop
 function startStop() {
   if (running) abortTest();
-  else if (canStartTest()) LibreSpeedConsent.ensure(startTest);
+  else if (canStartTest()) startTest();
 }
 
 function abortTest() {
@@ -415,11 +415,27 @@ function drawChart() {
   });
 });
 
+// While nothing is measured the chart only changes with the size of the page or the pointer: it is painted now and
+// then, not on every frame
+var IDLE_REDRAW_MS = 500;
+var chartDirty = true;
+var chartDrawnAt = 0;
+
+["resize", "pointermove", "pointerdown", "pointerout"].forEach(function (name) {
+  window.addEventListener(name, function () {
+    chartDirty = true;
+  });
+});
+
 // Animation frame loop
-function frame() {
+function frame(now) {
   window.requestAnimationFrame(frame);
   updateUI();
-  drawChart();
+  if (running || chartDirty || now - chartDrawnAt >= IDLE_REDRAW_MS) {
+    chartDirty = false;
+    chartDrawnAt = now;
+    drawChart();
+  }
 }
 
 // The text written by this file follows the language

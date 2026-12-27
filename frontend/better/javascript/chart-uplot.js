@@ -49,7 +49,8 @@ var LibreSpeedUplot = (function () {
 
   // The font is only set when the text size is not the default, otherwise the uPlot default stays
   function withFont(axis) {
-    if (scale() !== 1) axis.font = Math.round(12 * scale()) + "px system-ui, sans-serif";
+    var family = window.LibreSpeedFont ? window.LibreSpeedFont.family("body", "") : "";
+    if (scale() !== 1 || family) axis.font = Math.round(12 * scale()) + "px " + (family || "system-ui, sans-serif");
     return axis;
   }
 

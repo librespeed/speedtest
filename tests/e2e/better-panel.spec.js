@@ -138,3 +138,46 @@ test("high contrast hides the appearance section and keeps the others", async ({
   await expect(page.locator('[data-panel-section="page"]')).toBeVisible();
   await expect(page.locator('[data-panel-section="page"]')).toHaveCSS("border-top-width", "0px");
 });
+
+test("the arrows move and choose inside a group, with one tab stop", async ({ page }) => {
+  await openPanel(page, "/index-better.html?theme=light");
+  const radios = page.locator('[data-panel-item="mode"] [role="radio"]');
+  await expect(page.locator('[data-panel-item="mode"] [role="radio"][tabindex="0"]')).toHaveCount(1);
+  await page.locator('[data-panel-item="mode"] [role="radio"][aria-checked="true"]').press("ArrowRight");
+  await expect(radios.nth(2)).toHaveAttribute("aria-checked", "true");
+  await expect(radios.nth(2)).toBeFocused();
+});
+
+test("turning high contrast on never leaves every section closed", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("librespeed-better-panel-section", "appearance"));
+  await page.addInitScript(() => window.localStorage.setItem("librespeed-better-contrast", "1"));
+  await openPanel(page, "/index-better.html");
+  await page.evaluate(() => document.documentElement.classList.add("high-contrast"));
+  await page.evaluate(() => window.dispatchEvent(new Event("accessibilitychange")));
+  await expect(page.locator('[data-panel-section="page"] > .panel-section-title')).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+});
+
+test("without icons the theme button keeps a sign", async ({ page }) => {
+  await page.route("**/icons/subset.json", route => route.abort());
+  await openPanel(page, "/index-better.html");
+  await expect(page.locator(".panel-button")).not.toBeEmpty();
+});
+
+test("the names of the photo packs follow the language", async ({ page }) => {
+  await openPanel(page, "/index-better.html?lang=pt");
+  await openSection(page, "page");
+  await page.locator('[data-panel-item="background"] [role="radio"]').nth(1).click();
+  await expect(page.locator('[data-panel-item="background-packs"] button').last()).toHaveText("Cantos tranquilos");
+});
+
+test("with the data saver on, no photo is fetched", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } }));
+  const photos = [];
+  page.on("request", request => request.url().endsWith(".webp") && photos.push(request.url()));
+  await openPanel(page, "/index-better.html?background=dusk-blur");
+  await page.waitForTimeout(500);
+  expect(photos).toEqual([]);
+});
