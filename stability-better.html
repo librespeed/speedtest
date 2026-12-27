@@ -1,0 +1,215 @@
+<!doctype html>
+<html>
+  <head>
+    <link rel="shortcut icon" href="frontend/images/favicon.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="images/icon-192.png" />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="Free and Open Source Speedtest stability test. Measure the latency, the jitter and the failed requests over time, right in your browser."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta charset="UTF-8" />
+    <script src="better-defaults.js"></script>
+    <script src="frontend/better/javascript/theme.js"></script>
+    <script src="frontend/better/javascript/accessibility.js"></script>
+    <script src="frontend/better/javascript/icons.js"></script>
+    <script src="frontend/better/javascript/i18n.js"></script>
+    <script src="frontend/better/javascript/consent.js"></script>
+    <script src="frontend/better/javascript/colors.js"></script>
+    <script src="frontend/better/javascript/sponsor.js"></script>
+    <script src="frontend/better/javascript/toast.js"></script>
+    <script src="frontend/better/javascript/history-periods.js"></script>
+    <script src="frontend/better/javascript/test-history.js"></script>
+    <script src="design-links.js" defer data-design-switch></script>
+    <script src="frontend/better/javascript/stability-tools.js"></script>
+    <script src="frontend/better/javascript/chart-styles.js"></script>
+    <title>LibreSpeed - Stability Test</title>
+    <link rel="stylesheet" href="frontend/better/styling/tokens.css" />
+    <link rel="stylesheet" href="frontend/better/styling/better.css" />
+    <link rel="stylesheet" href="frontend/better/styling/contrast.css" />
+    <link rel="stylesheet" href="frontend/better/styling/icons.css" />
+  </head>
+  <body>
+    <header class="brand">
+      <a class="brand-logo-link" href="https://librespeed.org/" target="_blank" rel="noopener">
+        <img class="brand-logo" src="frontend/images/logo.svg" alt="LibreSpeed" width="153" height="18" />
+      </a>
+      <div class="brand-text">
+        <h1 data-i18n="brand.title">Free and Open Source Speedtest.</h1>
+        <p class="tagline" data-i18n="brand.tagline">No Flash, No Java, No Websockets, No Bullsh*t</p>
+      </div>
+    </header>
+    <main>
+    <div id="loading" class="visible">
+      <p id="message"><span class="loadCircle"></span><span data-i18n="classic.selecting">Selecting a server...</span></p>
+    </div>
+    <div id="stabilityArea" class="hidden">
+    <div id="controls">
+      <select id="durationSelect" aria-label="Duration" data-i18n-attr="aria-label:stability.duration">
+        <option value="60" data-i18n="stability.60-seconds">60 Seconds</option>
+        <option value="90" data-i18n="stability.90-seconds">90 Seconds</option>
+        <option value="120" data-i18n="stability.2-minutes">2 Minutes</option>
+        <option value="180" data-i18n="stability.3-minutes">3 Minutes</option>
+        <option value="300" data-i18n="stability.5-minutes">5 Minutes</option>
+      </select>
+      <div id="startBtn" class="disabled finding" onclick="startStop()" role="button" tabindex="0" aria-disabled="true"></div>
+      <div id="resetBtn" onclick="resetTest()" role="button" tabindex="0" data-i18n="stability.reset">Reset</div>
+    </div>
+
+    <div id="targetArea">
+      <select id="targetSelect" aria-label="Target" data-i18n-attr="aria-label:stability.target" onchange="updateStartButtonState()">
+        <option value="" selected disabled hidden data-i18n="stability.select-target">Select a target</option>
+        <option value="libre" data-i18n="stability.local">LibreSpeed server</option>
+        <option value="https://www.google.com/generate_204">Google</option>
+        <option value="https://www.cloudflare.com/cdn-cgi/trace">Cloudflare</option>
+        <option value="https://www.apple.com/library/test/success.html">Apple</option>
+      </select>
+      <div id="serverArea" style="display: none">
+        <select id="server" aria-label="Server" data-i18n-attr="aria-label:stability.server-aria" onchange="onServerChange(this.value)"></select>
+      </div>
+    </div>
+    <p id="sponsor" class="sponsor"></p>
+
+    <div id="test">
+      <div class="testGroup">
+        <div class="testArea2">
+          <div class="testName" data-i18n="stability.current">Current</div>
+          <div id="statCurrent" class="meterText accent"></div>
+          <div class="unit">ms</div>
+        </div>
+        <div class="testArea2">
+          <div class="testName" data-i18n="stability.average">Average</div>
+          <div id="statAvg" class="meterText accent"></div>
+          <div class="unit">ms</div>
+        </div>
+        <div class="testArea2">
+          <div class="testName" data-i18n="metric.jitter">Jitter</div>
+          <div id="statJitter" class="meterText accent"></div>
+          <div class="unit">ms</div>
+        </div>
+      </div>
+      <div class="testGroup">
+        <div class="testArea2">
+          <div class="testName" data-i18n="stability.min">Min</div>
+          <div id="statMin" class="meterText"></div>
+          <div class="unit">ms</div>
+        </div>
+        <div class="testArea2">
+          <div class="testName" data-i18n="stability.max">Max</div>
+          <div id="statMax" class="meterText"></div>
+          <div class="unit">ms</div>
+        </div>
+        <div class="testArea2 wide">
+          <div class="testName" data-i18n="stability.failed">Failed Requests</div>
+          <div id="statLoss" class="meterText"></div>
+          <div class="unit">%</div>
+        </div>
+        <div class="testArea2">
+          <div class="testName" data-i18n="stability.elapsed">Elapsed</div>
+          <div id="statElapsed" class="meterText">00:00</div>
+          <div class="unit"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="chartContainer">
+      <canvas id="pingChart"></canvas>
+      <div id="rating" class="none" role="status" aria-live="polite">--</div>
+    </div>
+
+    <div id="optionalControls">
+      <label>
+        <span data-i18n="stability.alert">Alert threshold:</span>
+        <input type="range" id="alertThreshold" min="0" max="500" step="10" value="0" oninput="updateThreshold(this.value)" />
+        <span id="thresholdValue" data-i18n="stability.off">Off</span>
+      </label>
+    </div>
+
+    <div id="historySection" style="display: none">
+      <div class="history-heading">
+        <h3>
+          <button type="button" id="historyToggle" aria-expanded="true" aria-controls="historyList historySummary">
+            <span data-i18n="history.title">Test history</span> <span class="history-caret" aria-hidden="true"></span>
+          </button>
+        </h3>
+        <button type="button" id="historyClear" data-i18n="history.clear">Clear history</button>
+      </div>
+      <div class="history-view">
+        <button type="button" id="historyNewer" class="history-page-btn" data-icon="chevron-left" aria-label="Newer results" title="Newer results" data-i18n-attr="aria-label:history.newer,title:history.newer" hidden>&lsaquo;</button>
+        <div class="history-controls">
+          <select id="historyPeriod" class="history-select" aria-label="Show" data-i18n-attr="aria-label:history.view">
+            <option value="detail" data-i18n="history.view-detail">Latest results</option>
+            <option value="day" data-i18n="history.view-day">By day</option>
+            <option value="week" data-i18n="history.view-week">By week</option>
+            <option value="fortnight" data-i18n="history.view-fortnight">By fortnight</option>
+            <option value="month" data-i18n="history.view-month">By month</option>
+            <option value="bimester" data-i18n="history.view-bimester">By two months</option>
+            <option value="quarter" data-i18n="history.view-quarter">By quarter</option>
+            <option value="semester" data-i18n="history.view-semester">By half year</option>
+          </select>
+          <select id="historyGroup" class="history-select" aria-label="Results of" data-i18n-attr="aria-label:history.group" hidden></select>
+          <select id="historyServer" class="history-select" aria-label="Server" data-i18n-attr="aria-label:history.server" hidden></select>
+          <button type="button" id="historyExport" class="history-export" data-icon="download" aria-label="Download the history as CSV" title="Download the history as CSV" data-i18n-attr="aria-label:history.export,title:history.export" hidden>CSV</button>
+        </div>
+        <button type="button" id="historyOlder" class="history-page-btn" data-icon="chevron-right" aria-label="Older results" title="Older results" data-i18n-attr="aria-label:history.older,title:history.older" hidden>&rsaquo;</button>
+      </div>
+      <div id="historyList"></div>
+      <div id="historySummary" hidden></div>
+    </div>
+
+    <div class="footer">
+      <a href="index-better.html" data-i18n="stability.back" onclick="location.href='index-better.html'+location.search;return false;">Speed Test</a>
+      <a href="#" data-i18n="classic.privacy" onclick="document.getElementById('privacyPolicy').style.display='';return false;">Privacy</a>
+      <a href="https://github.com/librespeed/speedtest" target="_blank" rel="noopener" data-i18n="stability.source">Source code</a>
+      <p class="design-switch" data-design-switch><span data-i18n="design.label">Design</span> <a href="stability.html" data-design="classic" data-i18n-attr="aria-label:design.classic,title:design.classic" aria-label="Classic" title="Classic"><svg viewBox="0 0 256 256" aria-hidden="true" focusable="false"><path d="M114.34,154.34l96-96a8,8,0,0,1,11.32,11.32l-96,96a8,8,0,0,1-11.32-11.32ZM128,88a63.9,63.9,0,0,1,20.44,3.33,8,8,0,1,0,5.11-15.16A80,80,0,0,0,48.49,160.88,8,8,0,0,0,56.43,168c.29,0,.59,0,.89-.05a8,8,0,0,0,7.07-8.83A64.92,64.92,0,0,1,64,152,64.07,64.07,0,0,1,128,88Zm99.74,13a8,8,0,0,0-14.24,7.3,96.27,96.27,0,0,1,5,75.71l-181.1-.07A96.24,96.24,0,0,1,128,56h.88a95,95,0,0,1,42.82,10.5A8,8,0,1,0,179,52.27a112,112,0,0,0-156.66,137A16.07,16.07,0,0,0,37.46,200H218.53a16,16,0,0,0,15.11-10.71,112.35,112.35,0,0,0-5.9-88.3Z"/></svg></a><a href="stability.html" data-design="modern" data-i18n-attr="aria-label:design.modern,title:design.modern" aria-label="Modern" title="Modern"><svg viewBox="0 0 256 256" aria-hidden="true" focusable="false"><path d="M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z"/></svg></a><a href="stability-better.html" data-design="better" data-i18n-attr="aria-label:design.better,title:design.better" aria-label="Better" title="Better" aria-current="page"><svg viewBox="0 0 256 256" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg></a></p>
+    </div>
+    </div>
+    </main>
+
+    <div id="privacyPolicy" style="display: none">
+      <button type="button" class="privacy-close" data-icon="close" aria-label="Close" title="Close" data-i18n-attr="aria-label:dialog.close,title:dialog.close" onclick="document.getElementById('privacyPolicy').style.display='none'">&times;</button>
+      <h2 data-i18n="privacy.title">Privacy Policy</h2>
+      <p data-i18n="privacy.telemetry">This HTML5 speed test server is configured with telemetry enabled.</p>
+      <h4 data-i18n="privacy.collect-title">What data we collect</h4>
+      <p data-i18n="privacy.collect-intro">At the end of the test, the following data is collected and stored:</p>
+      <ul>
+        <li data-i18n="privacy.item.test-id">Test ID</li>
+        <li data-i18n="privacy.item.time">Time of testing</li>
+        <li data-i18n="privacy.item.results">Test results (download and upload speed, ping and jitter)</li>
+        <li data-i18n="privacy.item.ip">IP address</li>
+        <li data-i18n="privacy.item.isp">ISP information</li>
+        <li data-i18n="privacy.item.location">Approximate location (inferred from IP address, not GPS)</li>
+        <li data-i18n="privacy.item.locale">User agent and browser locale</li>
+        <li data-i18n="privacy.item.log">Test log (contains no personal information)</li>
+      </ul>
+      <h4 data-i18n="privacy.use-title">How we use the data</h4>
+      <p data-i18n="privacy.use-intro">Data collected through this service is used to:</p>
+      <ul>
+        <li data-i18n="privacy.use.share">Allow sharing of test results (sharable image for forums, etc.)</li>
+        <li data-i18n="privacy.use.improve">To improve the service offered to you (for instance, to detect problems on our side)</li>
+      </ul>
+      <p data-i18n="privacy.no-disclosure">No personal information is disclosed to third parties.</p>
+      <h4 data-i18n="privacy.consent-title">Your consent</h4>
+      <p data-i18n="privacy.consent">By starting the test, you consent to the terms of this privacy policy.</p>
+      <h4 data-i18n="privacy.removal-title">Data removal</h4>
+      <p>
+        <span data-i18n="privacy.removal">If you want to have your information deleted, you need to provide either the ID of the test or your IP address. This is the only way to identify your data, without this information we won't be able to comply with your request.</span><br /><br />
+        <span data-i18n="privacy.contact">Contact this email address for all deletion requests:</span>
+        <a href="mailto:PUT@YOUR_EMAIL.HERE">TO BE FILLED BY DEVELOPER</a>.
+      </p>
+      <div class="closePrivacyPolicy">
+        <a href="#" data-i18n="dialog.close" onclick="document.getElementById('privacyPolicy').style.display='none';return false;">Close</a>
+      </div>
+    </div>
+
+    <script>
+      // Server configuration (same pattern as index.html)
+      // Set this to a different URL to load the server list from another location.
+      var SPEEDTEST_SERVERS = "server-list.json";
+    </script>
+    <script src="speedtest.js"></script>
+    <script src="frontend/better/javascript/stability.js"></script>
+  </body>
+</html>

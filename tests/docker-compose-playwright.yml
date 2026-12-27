@@ -50,6 +50,7 @@ services:
       - MODE=standalone
       - WEBPORT=8080
       - USE_NEW_DESIGN=true
+      - DESIGN_SWITCH=false
       - "TAGLINE=It'd rather be fast!"
     volumes:
       # A host theme, mounted where the entrypoint copies the frontend from
