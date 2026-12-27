@@ -1,14 +1,21 @@
 <?php
 // The session cookie of the admin: kept away from scripts, and from other sites. Behind a proxy that ends the
 // HTTPS (Traefik, nginx) PHP only sees HTTP, so the header of the proxy tells whether the visitor used HTTPS.
-$statsHttps = !empty($_SERVER['HTTPS']) || 'https' === strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $statsHttps || (bool) ini_get('session.cookie_secure'),
-    'httponly' => true,
-    'samesite' => 'Strict',
-]);
+$statsHttps = (!empty($_SERVER['HTTPS']) && 'off' !== strtolower((string) $_SERVER['HTTPS']))
+    || 'https' === strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+$statsSecure = $statsHttps || (bool) ini_get('session.cookie_secure');
+if (PHP_VERSION_ID >= 70300) {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $statsSecure,
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
+} else {
+    // Before PHP 7.3 there is no array form, and SameSite can only travel with the path
+    session_set_cookie_params(0, '/; samesite=Strict', '', $statsSecure, true);
+}
 // Only ids the server made are accepted
 ini_set('session.use_strict_mode', '1');
 session_start();
@@ -565,7 +572,9 @@ header('Pragma: no-cache');
                 $statsPer = statsPerPage($_GET['per'] ?? null);
                 // The summary of a month, unless one test was asked for
                 if ('id' !== $op || !is_string($id) || empty($id)) {
-                    $statsMonth = statsMonth($_GET['month'] ?? null);
+                    // The current month is the one of the clock that stamps the tests
+                    $statsNow = getDatabaseMonth();
+                    $statsMonth = statsMonth($_GET['month'] ?? null, $statsNow);
                     list($statsFrom, $statsTo) = statsMonthBounds($statsMonth, $db_type);
                     $statsRows = getSpeedtestValuesBetween($statsFrom, $statsTo);
                     $statsMonthEsc = htmlspecialchars($statsMonth, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -584,7 +593,7 @@ header('Pragma: no-cache');
                                     <input type="month" name="month" id="month" value="<?= $statsMonthEsc ?>" placeholder="YYYY-MM" />
                                     <input type="submit" class="main" value="Show" />
                                 </form>
-                                <?php if ($statsNext <= gmdate('Y-m')) { ?>
+                                <?php if ($statsNext <= ($statsNow ?: gmdate('Y-m'))) { ?>
                                     <a class="btn" href="stats.php?<?= htmlspecialchars(http_build_query(['month' => $statsNext, 'per' => $statsPer]), ENT_QUOTES | ENT_HTML5, 'UTF-8') ?>" aria-label="Next month, <?= htmlspecialchars(statsMonthLabel($statsNext), ENT_QUOTES | ENT_HTML5, 'UTF-8') ?>">&rarr;</a>
                                 <?php } else { ?>
                                     <span class="btn off" aria-disabled="true" aria-label="Next month, not yet">&rarr;</span>

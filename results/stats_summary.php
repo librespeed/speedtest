@@ -12,18 +12,19 @@
 /**
  * The month asked for in the URL, or the current one (UTC) when it is missing or not a valid "YYYY-MM"
  *
- * @param mixed $input
+ * @param mixed       $input
+ * @param string|null $current month to use without a valid input; the one in UTC when not given
  *
  * @return string
  */
-function statsMonth($input)
+function statsMonth($input, $current = null)
 {
     // \z rather than $, which would also accept a newline at the end
     if (is_string($input) && 1 === preg_match('/^\d{4}-(0[1-9]|1[0-2])\z/', $input)) {
         return $input;
     }
 
-    return gmdate('Y-m');
+    return $current ?: gmdate('Y-m');
 }
 
 /**

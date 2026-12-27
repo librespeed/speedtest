@@ -317,6 +317,28 @@ function getLatestSpeedtestUsers()
 }
 
 /**
+ * The current month ("YYYY-MM") of the database clock, which is the one the timestamps of the tests come from
+ *
+ * @return string|null
+ */
+function getDatabaseMonth()
+{
+    $pdo = getPdo();
+    if (!($pdo instanceof PDO)) {
+        return null;
+    }
+
+    try {
+        $stmt = $pdo->query('SELECT CURRENT_TIMESTAMP');
+        $now = (string) $stmt->fetchColumn();
+    } catch (Exception $e) {
+        return null;
+    }
+
+    return preg_match('/^\d{4}-\d{2}/', $now, $match) ? $match[0] : null;
+}
+
+/**
  * The measurements of the tests stored from $from (included) to $to (excluded), unread, for stats_summary.php
  *
  * Only the four short columns are selected: the log is the largest column and nothing here needs it.

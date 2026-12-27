@@ -42,6 +42,7 @@ jobs:
           docker run --rm -v "$PWD:/app:ro" -w /app php:8-cli sh -ec '
             php tests/php/get-ip-proxy.php
             php tests/php/backend-regressions.php
+            php tests/stats_summary_test.php
           '
 
       - name: Run PHP 7.0 regression tests for releases
@@ -50,6 +51,7 @@ jobs:
           docker run --rm --network none -v "$PWD:/app:ro" -w /app php:7.0-cli sh -ec '
             php tests/php/get-ip-proxy.php
             php tests/php/backend-regressions.php
+            php tests/stats_summary_test.php
           '
 
       - name: Setup Node
