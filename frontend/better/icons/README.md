@@ -28,8 +28,8 @@ The author, the address and the license of each set are in `subset.json` too, an
 - Phosphor: <https://github.com/phosphor-icons/core>, license
   <https://github.com/phosphor-icons/core/blob/main/LICENSE>
 
-These licenses ask for the notice of the author and of the license when the icons are shared. The list above is that
-notice. The icons were taken through [Iconify](https://iconify.design), which publishes the sets as data.
+These licenses ask for their notices to go with copies of the icons: they are in [LICENSES.md](LICENSES.md), which has to
+stay with `subset.json`. The icons were taken through [Iconify](https://iconify.design), which publishes the sets as data.
 
 ## Weight
 

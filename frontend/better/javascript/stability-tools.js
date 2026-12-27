@@ -3,6 +3,7 @@
  * Helpers of the stability page: number format, rating, alert beep and CSV download
  *
  * LibreSpeedStability.format(value) formats a time in ms ("--" when there is none)
+ * LibreSpeedStability.formatJitter(jitter, average) is the same for the jitter, where zero is a value
  * LibreSpeedStability.rating(average, jitter, loss) gives "great", "good", "poor", "bad" or "none"
  * LibreSpeedStability.ratingLabel(rating) is the text of a rating in the language of the page
  * LibreSpeedStability.beep() plays the alert sound (at most once a second)
@@ -20,6 +21,12 @@ var LibreSpeedStability = (function () {
     if (value < 10) return value.toFixed(2);
     if (value < 100) return value.toFixed(1);
     return value.toFixed(0);
+  }
+
+  // A jitter of zero is a measurement: there is none only without an average
+  function formatJitter(jitter, average) {
+    if (!(average > 0) || jitter === null || !(jitter >= 0)) return "--";
+    return jitter > 0 ? format(jitter) : "0.00";
   }
 
   function rating(average, jitter, loss) {
@@ -72,5 +79,5 @@ var LibreSpeedStability = (function () {
     URL.revokeObjectURL(url);
   }
 
-  return { format: format, rating: rating, ratingLabel: ratingLabel, beep: beep, downloadCsv: downloadCsv };
+  return { format: format, formatJitter: formatJitter, rating: rating, ratingLabel: ratingLabel, beep: beep, downloadCsv: downloadCsv };
 })();
