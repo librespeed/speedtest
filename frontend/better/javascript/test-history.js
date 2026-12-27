@@ -851,6 +851,8 @@ var LibreSpeedHistory = (function () {
         var list = load(history);
         list.unshift(entry);
         persist(history, list);
+        // A full storage refuses the row until the oldest results are gone: once more (a row already there is left)
+        addToSummary(history, entry);
         history.page = 0;
         render(history);
       },

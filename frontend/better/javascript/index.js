@@ -16,6 +16,8 @@ function t(key, fallback, parameters) {
 
 function format(value) {
   value = Number(value);
+  // A measurement that failed comes as "Fail"
+  if (isNaN(value)) return "--";
   if (value < 10) return value.toFixed(2);
   if (value < 100) return value.toFixed(1);
   return value.toFixed(0);
@@ -104,6 +106,9 @@ function openShare(entry) {
 
 LibreSpeedConsent.ready.then(function () {
   telemetryEnabled = LibreSpeedConsent.telemetryEnabled();
+  // The privacy policy tells what this server really does
+  I("privacyServer").hidden = !telemetryEnabled;
+  I("privacyLocal").hidden = telemetryEnabled;
   // The share icons of the history depend on it
   testHistory.render();
 });
@@ -182,6 +187,7 @@ function initServers() {
 
 // UI CODE
 var uiData = null;
+var aborting = false; // from the abort to the end of the test
 
 // Connections of the test: single is one in each direction, multiple is the default of LibreSpeed (6 for the download,
 // 3 for the upload). The choice is kept in the browser
@@ -224,8 +230,11 @@ function setConnMode(mode) {
 // The start/abort button, the server list and the connections follow the state of the test
 function setRunningUI(running) {
   var button = I("startStopBtn");
-  button.className = running ? "running" : "";
-  button.textContent = running ? t("classic.abort", "Abort") : t("classic.start", "Start");
+  var abortable = running && !aborting;
+  button.className = abortable ? "running" : "";
+  button.textContent = abortable ? t("classic.abort", "Abort") : t("classic.start", "Start");
+  // While an abort ends the engine is still busy: nothing can be started or changed
+  button.disabled = aborting;
   I("server").disabled = running;
   renderConn(running);
 }
@@ -259,11 +268,11 @@ function recordSpeedtest() {
 
 function startStop() {
   if (s.getState() == 3) {
-    // the test is running: abort
+    // the test is running: abort. The controls come back in onend, as the abort is not immediate
+    if (aborting) return;
+    aborting = true;
     s.abort();
     initUI();
-    // The abort is not immediate, so initUI still sees a running test
-    setRunningUI(false);
   } else {
     // With telemetry on, the first start asks the person to accept the privacy policy
     LibreSpeedConsent.ensure(startTest);
@@ -282,14 +291,24 @@ function startTest() {
   // The result goes to the server (results/telemetry.php) only when settings.json turns the telemetry on, which is also
   // when the privacy policy is asked first (consent.js). Without it the test has no id and nothing to share.
   if (!LibreSpeedConsent.telemetryEnabled()) s.setParameter("telemetry_level", "off");
+  uiData = null;
   setRunningUI(true);
   s.onupdate = function (data) {
     uiData = data;
   };
   s.onend = function (aborted) {
+    // The engine can report a normal end after an abort (a telemetry answer that was already on its way)
+    var cancelled = aborted || aborting;
+    aborting = false;
     setRunningUI(false);
+    if (cancelled) {
+      // Nothing of an aborted test stays on the page
+      uiData = null;
+      applyConnMode();
+      return;
+    }
     updateUI(true);
-    if (!aborted) recordSpeedtest();
+    recordSpeedtest();
   };
   s.start();
 }
@@ -326,7 +345,7 @@ function renderSubs(ping, jitter) {
 // Reads the data sent back by the test and updates the UI
 function updateUI(forced) {
   if (!forced && s.getState() != 3) return;
-  if (uiData == null) return;
+  if (uiData == null || aborting) return;
   var status = uiData.testState;
   renderIp(uiData.clientIp);
   I("dlText").textContent = status == 1 && uiData.dlStatus == 0 ? "..." : format(uiData.dlStatus);
@@ -358,8 +377,11 @@ function initUI() {
   testHistory.render();
 }
 
+// The meters of a page with no test running: the finished result stays, else they are empty
 function repaintIdleMeters() {
-  if (s.getState() != 3) drawMeters(0, 0, 0, 0);
+  if (s.getState() == 3) return;
+  if (uiData) updateUI(true);
+  else drawMeters(0, 0, 0, 0);
 }
 
 // The canvas text and the colors follow the font, the text size and the theme
