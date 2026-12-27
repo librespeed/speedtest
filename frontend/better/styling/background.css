@@ -6,6 +6,15 @@ html[data-background] body {
   background: none;
 }
 
+/* High contrast is plain black: no photo behind the page */
+html.high-contrast[data-background] body {
+  background: #000000;
+}
+
+html.high-contrast .bg-photo {
+  display: none;
+}
+
 .bg-photo {
   position: fixed;
   inset: 0;

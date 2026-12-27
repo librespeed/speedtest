@@ -405,6 +405,8 @@ var LibreSpeedBackground = (function () {
   function setEvery(value) {
     if (EVERY.indexOf(value) < 0) return false;
     options.every = value;
+    // A new choice ends a pause, which has no button to resume it without a time
+    options.paused = false;
     options.at = Date.now();
     writeStore();
     schedule();
@@ -477,7 +479,8 @@ var LibreSpeedBackground = (function () {
     var current = find(options.id);
     if (current && current.tone !== wantedTone() && !busy()) {
       var photo = pick();
-      if (photo) {
+      // The chosen packs may have no photo of the tone wanted: then the one on the screen stays
+      if (photo && photo.tone === wantedTone()) {
         remember(photo);
         writeStore();
         show(photo);

@@ -181,3 +181,42 @@ test("with the data saver on, no photo is fetched", async ({ page }) => {
   await page.waitForTimeout(500);
   expect(photos).toEqual([]);
 });
+
+// The page with a background already chosen, in the light theme
+async function openWithBackground(page, saved) {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(value => {
+    window.localStorage.setItem("librespeed-better-bg", value);
+  }, JSON.stringify(saved));
+  await openPanel(page, "/index-better.html");
+  await expect(page.locator(".bg-photo")).toHaveClass(/bg-ready/);
+}
+
+function savedBackground(page) {
+  return page.evaluate(() => JSON.parse(window.localStorage.getItem("librespeed-better-bg")));
+}
+
+test("choosing how often the photo changes ends a pause", async ({ page }) => {
+  await openWithBackground(page, { mode: "packs", every: 300 });
+  await page.evaluate(() => {
+    LibreSpeedBackground.setPaused(true);
+    LibreSpeedBackground.setEvery(0);
+  });
+  expect((await savedBackground(page)).paused).toBe(false);
+});
+
+test("a theme option keeps the photo when the packs have none of the wanted tone", async ({ page }) => {
+  await openWithBackground(page, { mode: "packs", every: -1, packs: ["dark"] });
+  const before = (await savedBackground(page)).history;
+  await page.evaluate(() => {
+    for (let i = 0; i < 5; i++) window.dispatchEvent(new Event("themechange"));
+  });
+  expect((await savedBackground(page)).history).toEqual(before);
+});
+
+test("high contrast keeps its black page with a photo chosen", async ({ page }) => {
+  await openWithBackground(page, { mode: "packs", every: -1 });
+  await page.evaluate(() => document.documentElement.classList.add("high-contrast"));
+  await expect(page.locator(".bg-photo")).toBeHidden();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
+});
