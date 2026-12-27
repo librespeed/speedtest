@@ -261,8 +261,9 @@ function startStop() {
   if (s.getState() == 3) {
     // the test is running: abort
     s.abort();
-    setRunningUI(false);
     initUI();
+    // The abort is not immediate, so initUI still sees a running test
+    setRunningUI(false);
   } else {
     // With telemetry on, the first start asks the person to accept the privacy policy
     LibreSpeedConsent.ensure(startTest);
