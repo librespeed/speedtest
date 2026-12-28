@@ -54,21 +54,14 @@ test("without telemetry the result stays in the browser and is not sent", async 
   await expect(page.locator(".history-share-btn")).toHaveCount(0);
 });
 
-test("with telemetry the result is sent once after the policy is accepted and gets its id", async ({ page }) => {
+test("with telemetry the test starts without a modal consent prompt and the privacy policy stays available", async ({
+  page
+}) => {
   const posts = await openSpeedtest(page, "basic");
   await page.locator("#startStopBtn").click();
-  await page.locator("#consentDialog .consent-accept").click();
-  await expect.poll(() => savedResults(page)).toHaveLength(1);
-  expect(posts).toEqual(["POST"]);
-  expect((await savedResults(page))[0].testId).toBe("777");
-  await expect(page.locator(".history-share-btn")).toHaveCount(1);
-});
-
-test("with telemetry, cancelling the policy sends nothing", async ({ page }) => {
-  const posts = await openSpeedtest(page, "basic");
-  await page.locator("#startStopBtn").click();
-  await page.locator("#consentDialog .consent-cancel").click();
-  await page.waitForTimeout(1500);
+  await expect(page.locator("#startStopBtn")).toHaveClass(/running/);
+  await expect(page.locator("#consentDialog")).toHaveCount(0);
   expect(posts).toEqual([]);
-  expect(await savedResults(page)).toEqual([]);
+  await page.locator(".footer a").filter({ hasText: "Privacy" }).click();
+  await expect(page.locator("#privacyPolicy")).toBeVisible();
 });

@@ -274,8 +274,8 @@ function startStop() {
     s.abort();
     initUI();
   } else {
-    // With telemetry on, the first start asks the person to accept the privacy policy
-    LibreSpeedConsent.ensure(startTest);
+    // Settings still apply, but starting the test does not depend on a modal consent prompt.
+    startTest();
   }
 }
 
