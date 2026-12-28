@@ -196,5 +196,10 @@
   "share.failed": "Misslyckades",
   "share.image-alt": "Testresultat i grafisk form",
   "share.stability-text": "LibreSpeeds stabilitetstest, {time}: {rating}. Snitt {avg} ms, jitter {jitter} ms, min {min} ms, max {max} ms, misslyckade förfrågningar {loss}%.",
-  "stability.target": "Mål"
+  "stability.target": "Mål",
+  "background.pack-abstract": "Färgglada abstrakta",
+  "background.pack-dark": "Mörka abstrakta",
+  "background.pack-soft": "Mjuka toningar",
+  "background.pack-scenery": "Landskap",
+  "background.pack-quiet": "Lugna hörn"
 }

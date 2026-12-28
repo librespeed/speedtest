@@ -196,5 +196,10 @@
   "share.failed": "Falhou",
   "share.image-alt": "Resultados do teste em forma gráfica",
   "share.stability-text": "Teste de estabilidade do LibreSpeed, {time}: {rating}. Média {avg} ms, jitter {jitter} ms, mín {min} ms, máx {max} ms, requisições com falha {loss}%.",
-  "stability.target": "Alvo"
+  "stability.target": "Alvo",
+  "background.pack-abstract": "Abstratos coloridos",
+  "background.pack-dark": "Abstratos escuros",
+  "background.pack-soft": "Degradês suaves",
+  "background.pack-scenery": "Paisagens",
+  "background.pack-quiet": "Cantos tranquilos"
 }
