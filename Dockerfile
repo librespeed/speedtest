@@ -24,14 +24,16 @@ COPY frontend/ /speedtest/frontend
 COPY results/*.php /speedtest/results/
 COPY results/*.ttf results/Inter-OFL.txt /speedtest/results/
 
-COPY design-switch.js speedtest.js speedtest_worker.js stability_worker.js /speedtest/
+COPY better-defaults.js design-links.js design-switch.js speedtest.js speedtest_worker.js stability_worker.js /speedtest/
 COPY index.html /speedtest/
 COPY index-classic.html /speedtest/
 COPY index-modern.html /speedtest/
+COPY index-better.html /speedtest/
 COPY config.json /speedtest/
 COPY settings.json /speedtest/
 COPY server-list.json /speedtest/
 COPY stability.html /speedtest/
+COPY stability-better.html /speedtest/
 COPY favicon.ico /speedtest/
 COPY manifest.webmanifest /speedtest/
 COPY images/ /speedtest/images/
