@@ -29,7 +29,13 @@ async function open(page, path, query = "") {
     route.fulfill({ body: "", headers: { "Access-Control-Allow-Origin": "*" } })
   );
   await page.goto(`${staticRepositoryUrl}${path}${query}`);
-  await page.waitForLoadState("load");
+  await expect(page.locator(".panel-button")).toBeVisible();
+}
+
+// The sections of the panel are an accordion: open the one that has the option before using it
+async function openSection(page, id) {
+  const header = page.locator(`[data-panel-section="${id}"] > .panel-section-title`);
+  if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
 }
 
 function rootStyle(page, name) {
@@ -47,10 +53,25 @@ for (const { name, path, start } of pages) {
       expect(errors).toEqual([]);
     });
 
-    test("the mode is forced by the URL", async ({ page }) => {
+    test("the panel opens with its button and closes with Escape", async ({ page }) => {
+      await open(page, path);
+      await expect(page.locator(".panel-box")).toBeHidden();
+      await page.locator(".panel-button").click();
+      await expect(page.locator(".panel-box")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".panel-box")).toBeHidden();
+    });
+
+    test("the mode is forced by the URL and by the panel, and kept", async ({ page }) => {
       await page.emulateMedia({ colorScheme: "light" });
       await open(page, path, "?theme=dark");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+      await page.locator(".panel-button").click();
+      await page.getByRole("radio", { name: "Light" }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+      await page.goto(`${staticRepositoryUrl}${path}`);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     });
 
     test("auto follows the system", async ({ page }) => {
@@ -61,9 +82,19 @@ for (const { name, path, start } of pages) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     });
 
-    test("the brand color comes from the URL", async ({ page }) => {
-      await open(page, path, "?brand=green");
+    test("the brand color and the rounding are applied and kept", async ({ page }) => {
+      await open(page, path);
+      const before = await rootStyle(page, "--brand-h");
+      await page.locator(".panel-button").click();
+      await page.getByRole("radio", { name: "Green" }).click();
       expect(await rootStyle(page, "--brand-h")).toBe("150");
+      expect(before).toBe("255");
+      await page.getByRole("radio", { name: "Level 1" }).first().click();
+      expect(await rootStyle(page, "--radius-button")).toBe("0rem");
+
+      await page.reload();
+      expect(await rootStyle(page, "--brand-h")).toBe("150");
+      expect(await rootStyle(page, "--radius-button")).toBe("0rem");
     });
 
     test("an unknown brand in the URL is ignored", async ({ page }) => {
@@ -71,15 +102,47 @@ for (const { name, path, start } of pages) {
       expect(await rootStyle(page, "--brand-h")).toBe("255");
     });
 
-    test("the language is chosen with the URL", async ({ page }) => {
-      for (const [language, label] of [
-        ["pt", "Iniciar"],
-        ["de", "Start"]
-      ]) {
-        await open(page, path, `?lang=${language}`);
-        await expect(page.locator("html")).toHaveAttribute("lang", language);
-        await expect(page.locator(start)).toHaveText(label);
-      }
+    test("the language is chosen with the URL or the panel and kept", async ({ page }) => {
+      await open(page, path, "?lang=pt");
+      await expect(page.locator("html")).toHaveAttribute("lang", "pt");
+      await expect(page.locator(start)).toHaveText("Iniciar");
+
+      await page.locator(".panel-button").click();
+      await openSection(page, "language");
+      await page.getByRole("radio", { name: "Español" }).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", "es");
+      await page.goto(`${staticRepositoryUrl}${path}`);
+      await expect(page.locator("html")).toHaveAttribute("lang", "es");
+
+      await page.goto(`${staticRepositoryUrl}${path}?lang=sv`);
+      await expect(page.locator("html")).toHaveAttribute("lang", "sv");
+      // The panel is in Swedish too
+      await page.locator(".panel-button").click();
+      await expect(page.locator(".panel-title").first()).toHaveText("Läge");
+    });
+
+    test("a font set, the text size and high contrast work from the panel", async ({ page }) => {
+      await open(page, path);
+      await page.locator(".panel-button").click();
+      await openSection(page, "page");
+      await page.getByRole("radio", { name: "Sora" }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-font", "sora");
+
+      await openSection(page, "accessibility");
+      await page.getByRole("button", { name: "Larger text" }).click();
+      expect(await page.evaluate(() => document.documentElement.style.fontSize)).toBe("112.5%");
+
+      await page.getByRole("button", { name: "High contrast" }).click();
+      await expect(page.locator("html")).toHaveClass(/high-contrast/);
+      expect(await rootStyle(page, "--primary")).toBe("#facc15");
+    });
+
+    test("the footer style changes", async ({ page }) => {
+      await open(page, path);
+      await page.locator(".panel-button").click();
+      await openSection(page, "page");
+      await page.getByRole("radio", { name: "Chips" }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-footer", "chips");
     });
 
     test("the history shows the saved results", async ({ page }) => {
@@ -100,6 +163,17 @@ for (const { name, path, start } of pages) {
     });
   });
 }
+
+test("the stability page changes the chart style from the panel and keeps it", async ({ page }) => {
+  await open(page, "/stability-better.html");
+  await page.locator(".panel-button").click();
+  await openSection(page, "page");
+  await page.getByRole("radio", { name: "Bands" }).click();
+  await page.reload();
+  await page.locator(".panel-button").click();
+  await openSection(page, "page");
+  await expect(page.getByRole("radio", { name: "Bands" })).toHaveAttribute("aria-checked", "true");
+});
 
 test("the speed test page shows the server list like the modern design", async ({ page }) => {
   await page.route("**/server-list.json*", route =>
