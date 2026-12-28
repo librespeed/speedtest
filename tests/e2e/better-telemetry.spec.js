@@ -54,14 +54,17 @@ test("without telemetry the result stays in the browser and is not sent", async 
   await expect(page.locator(".history-share-btn")).toHaveCount(0);
 });
 
-test("with telemetry the test starts without a modal consent prompt and the privacy policy stays available", async ({
+test("with telemetry the test starts without a modal consent prompt, sends one result, and keeps the privacy policy available", async ({
   page
 }) => {
   const posts = await openSpeedtest(page, "basic");
   await page.locator("#startStopBtn").click();
   await expect(page.locator("#startStopBtn")).toHaveClass(/running/);
+  await expect.poll(() => savedResults(page)).toHaveLength(1);
+  expect(posts).toEqual(["POST"]);
+  expect((await savedResults(page))[0].testId).toBe("777");
   await expect(page.locator("#consentDialog")).toHaveCount(0);
-  expect(posts).toEqual([]);
+  await expect(page.locator(".history-share-btn")).toHaveCount(1);
   await page.locator(".footer a").filter({ hasText: "Privacy" }).click();
   await expect(page.locator("#privacyPolicy")).toBeVisible();
 });

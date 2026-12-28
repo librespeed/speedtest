@@ -1217,8 +1217,7 @@ div.closePrivacyPolicy a {
 }
 
 /* Share results of the speed test: the button under the numbers and the picture of the result */
-.share-dialog,
-.consent-dialog {
+.share-dialog {
   box-sizing: border-box;
   max-width: min(32em, 92vw);
   padding: 1em;
@@ -1229,8 +1228,7 @@ div.closePrivacyPolicy a {
   border-radius: var(--radius-card);
 }
 
-.share-dialog::backdrop,
-.consent-dialog::backdrop {
+.share-dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
 
@@ -1308,49 +1306,6 @@ div.closePrivacyPolicy a {
   overflow: hidden;
   white-space: nowrap;
   clip: rect(0 0 0 0);
-}
-
-/* The privacy consent that is asked before the first test when the server has telemetry */
-.consent-dialog h2 {
-  margin: 0 0 0.5em;
-  font-size: 1.2em;
-}
-
-.consent-dialog p {
-  margin: 0 0 0.75em;
-}
-
-.consent-read {
-  display: inline-block;
-  margin-bottom: 1em;
-  font-size: 0.9em;
-}
-
-.consent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5em;
-  justify-content: center;
-}
-
-.consent-actions button {
-  padding: 0.6em 1.4em;
-  font: inherit;
-  cursor: pointer;
-  border-radius: var(--radius-button);
-  transition: all 0.2s;
-}
-
-.consent-cancel {
-  color: var(--muted);
-  background: none;
-  border: 0.0625rem solid var(--border);
-}
-
-.consent-accept {
-  color: var(--on-primary);
-  background: var(--primary);
-  border: 0.0625rem solid var(--primary);
 }
 
 /* What the medians of the table are, told to the screen readers and not shown */

@@ -274,8 +274,8 @@ function startStop() {
     s.abort();
     initUI();
   } else {
-    // Settings still apply, but starting the test does not depend on a modal consent prompt.
-    startTest();
+    // Avoid a modal prompt, but retain the settings-readiness gate before configuring the test.
+    LibreSpeedConsent.ready.then(startTest);
   }
 }
 

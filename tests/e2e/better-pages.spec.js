@@ -358,69 +358,36 @@ async function mockTelemetry(page, level) {
 
 // The stability page sends nothing to the server, so only the speed test asks
 for (const { name, path } of [{ name: "speed test", path: "/index-better.html" }]) {
-  test(`${name}: without telemetry the test starts without asking`, async ({ page }) => {
-    await mockTelemetry(page, "off");
-    await page.goto(`${staticRepositoryUrl}${path}`);
-    await page.evaluate(() => LibreSpeedConsent.ready);
-    await page.evaluate(() => LibreSpeedConsent.ensure(() => (window.started = true)));
-    await expect(page.locator("#consentDialog")).toHaveCount(0);
-    expect(await page.evaluate(() => window.started)).toBe(true);
-  });
-
-  test(`${name}: with telemetry the first start asks for the privacy policy and remembers the answer`, async ({
-    page
-  }) => {
+  test(`${name}: telemetry settings load before a telemetry-enabled start`, async ({ page }) => {
     await mockTelemetry(page, "basic");
     await page.goto(`${staticRepositoryUrl}${path}`);
     await page.evaluate(() => LibreSpeedConsent.ready);
-    await page.evaluate(() => LibreSpeedConsent.ensure(() => (window.started = true)));
-    const dialog = page.locator("#consentDialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("you agree to our privacy policy");
-    expect(await page.evaluate(() => window.started)).toBeUndefined();
-
-    // Cancel does not start and does not remember
-    await dialog.locator(".consent-cancel").click();
+    await expect(page.locator("#startStopBtn")).toBeVisible();
+    await page.locator("#startStopBtn").click();
     await expect(page.locator("#consentDialog")).toHaveCount(0);
-    expect(await page.evaluate(() => window.started)).toBeUndefined();
-
-    // Accept starts, and the next start does not ask again, not even after a reload
-    await page.evaluate(() => LibreSpeedConsent.ensure(() => (window.started = true)));
-    await page.locator("#consentDialog .consent-accept").click();
-    await expect(page.locator("#consentDialog")).toHaveCount(0);
-    expect(await page.evaluate(() => window.started)).toBe(true);
-    await page.reload();
-    await page.evaluate(() => LibreSpeedConsent.ready);
-    await page.evaluate(() => LibreSpeedConsent.ensure(() => (window.startedAgain = true)));
-    await expect(page.locator("#consentDialog")).toHaveCount(0);
-    expect(await page.evaluate(() => window.startedAgain)).toBe(true);
+    await expect(page.locator("#startStopBtn")).toHaveClass(/running/);
+    await expect.poll(() => page.evaluate(() => s._settings.telemetry_level)).toBe("basic");
   });
 
-  test(`${name}: an answer older than a year is asked again, in the language of the page`, async ({ page }) => {
-    await mockTelemetry(page, "basic");
-    await page.addInitScript(() => {
-      window.localStorage.setItem("librespeed-better-consent", String(Date.now() - 366 * 24 * 60 * 60 * 1000));
-    });
-    await page.goto(`${staticRepositoryUrl}${path}?lang=pt`);
-    await page.evaluate(() => LibreSpeedConsent.ready);
-    await page.evaluate(() => LibreSpeedConsent.ensure(() => (window.started = true)));
-    await expect(page.locator("#consentDialog")).toContainText("política de privacidade");
-    await expect(page.locator("#consentDialog .consent-accept")).toHaveText("Aceitar e iniciar");
+  test(`${name}: a quick start waits for settings before configuring the test`, async ({ page }) => {
+    let releaseSettings;
+    await page.route(
+      "**/settings.json*",
+      route =>
+        new Promise(resolve => {
+          releaseSettings = () => resolve(route.fulfill({ json: { telemetry_level: "basic", time_dl_max: 7 } }));
+        })
+    );
+    await page.goto(`${staticRepositoryUrl}${path}`);
+    await expect(page.locator("#testWrapper")).toHaveClass(/visible/);
+    await page.locator("#startStopBtn").click();
+    await expect(page.locator("#startStopBtn")).not.toHaveClass(/running/);
+    releaseSettings();
+    await expect(page.locator("#startStopBtn")).toHaveClass(/running/);
+    await expect.poll(() => page.evaluate(() => s._settings.telemetry_level)).toBe("basic");
+    await expect.poll(() => page.evaluate(() => s._settings.time_dl_max)).toBe(7);
   });
 }
-
-test("speed test: the Start button asks before the test and the policy can be read", async ({ page }) => {
-  await mockTelemetry(page, "basic");
-  await mockServers(page, ["Only, Testland"]);
-  await page.goto(`${staticRepositoryUrl}/index-better.html`);
-  await expect(page.locator("#testWrapper")).toHaveClass(/visible/);
-  await page.locator("#startStopBtn").click();
-  await expect(page.locator("#consentDialog")).toBeVisible();
-  await expect(page.locator("#startStopBtn")).not.toHaveClass(/running/);
-  await page.locator("#consentDialog .consent-read").click();
-  await expect(page.locator("#consentDialog")).toHaveCount(0);
-  await expect(page.locator("#privacyPolicy")).toBeVisible();
-});
 
 test("stability: nothing is sent to the server, so nothing is asked", async ({ page }) => {
   await mockTelemetry(page, "basic");
