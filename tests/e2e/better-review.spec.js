@@ -83,13 +83,11 @@ test("an abort while the result is being sent saves nothing", async ({ page }) =
   await page.goto(`${staticRepositoryUrl}/index-better.html`);
   await expect(page.locator("#testWrapper")).toHaveClass(/visible/);
   await page.evaluate(() => LibreSpeedConsent.ready);
-  await page.evaluate(() => {
-    s.setParameter("test_order", "IP");
-    s.setParameter("count_ping", 3);
-  });
+  await page.evaluate(() => s.setParameter("test_order", "IP"));
   const button = page.locator("#startStopBtn");
   await button.click();
-  await page.locator("#consentDialog .consent-accept").click();
+  await expect(button).toHaveClass(/running/);
+  await expect(page.locator("#consentDialog")).toHaveCount(0);
   await expect.poll(() => posts.length).toBe(1);
   await button.click();
   await expect.poll(() => posts.length).toBe(2);

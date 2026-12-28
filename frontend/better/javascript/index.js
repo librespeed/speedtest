@@ -274,8 +274,8 @@ function startStop() {
     s.abort();
     initUI();
   } else {
-    // With telemetry on, the first start asks the person to accept the privacy policy
-    LibreSpeedConsent.ensure(startTest);
+    // Avoid a modal prompt, but retain the settings-readiness gate before configuring the test.
+    LibreSpeedConsent.ready.then(startTest);
   }
 }
 
