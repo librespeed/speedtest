@@ -270,9 +270,11 @@ fi
 # Cross-origin isolation gives the browser a finer timer (sub-0.1 ms ping)
 if is_alpine; then
   coi_conf=/etc/apache2/conf.d/librespeed-coi.conf
+  headers_conf=/etc/apache2/conf.d/librespeed-headers.conf
   headers_mod=modules/mod_headers.so
 else
   coi_conf=/etc/apache2/conf-enabled/librespeed-coi.conf
+  headers_conf=/etc/apache2/conf-enabled/librespeed-headers.conf
   headers_mod=/usr/lib/apache2/modules/mod_headers.so
 fi
 if [ "$CROSS_ORIGIN_ISOLATION" == "true" ]; then
@@ -286,6 +288,12 @@ EOF
 else
   rm -f "$coi_conf"
 fi
+
+# Cache lifetimes and nosniff for the static files
+{
+  printf '<IfModule !headers_module>\n  LoadModule headers_module %s\n</IfModule>\n' "$headers_mod"
+  cat /librespeed-headers.conf
+} >"$headers_conf"
 
 # Allow selection of Apache port for network_mode: host
 if [ "$WEBPORT" != "80" ]; then
