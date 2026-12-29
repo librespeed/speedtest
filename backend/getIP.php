@@ -742,7 +742,29 @@ function ipInfoHttpGet($url)
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
     ]);
     $json = @file_get_contents($url, false, $context);
-    return is_string($json) ? $json : null;
+    if (!is_string($json)) {
+        return null;
+    }
+    $status = null;
+    $responseHeaders = function_exists('http_get_last_response_headers')
+        ? http_get_last_response_headers()
+        : (isset($http_response_header) && is_array($http_response_header)
+            ? $http_response_header
+            : null);
+    if (is_array($responseHeaders)) {
+        foreach ($responseHeaders as $header) {
+            if (preg_match('/^HTTP\/\S+\s+(\d{3})\b/', $header, $match) === 1) {
+                $status = (int) $match[1];
+            }
+        }
+    }
+    if (isset($GLOBALS['getIP_provider_http_status'])) {
+        $status = (int) $GLOBALS['getIP_provider_http_status'];
+    }
+    if ($status === 408 || $status === 429 || ($status !== null && $status >= 500)) {
+        return null;
+    }
+    return $json;
 }
 
 function buildIpInfoServerUrl($apiKey = '')
@@ -1604,7 +1626,8 @@ function providerUrlFor($provider, $ip)
         return null;
     }
     $url = str_replace('{ip}', rawurlencode($ip), $urlTemplate);
-    if (($provider['id'] ?? '') === 'ipinfo') {
+    $normalizer = $provider['normalizer'] ?? ($provider['id'] ?? '');
+    if ($normalizer === 'ipinfo') {
         $apiKeyEnv = $provider['api_key_env'] ?? 'IPINFO_APIKEY';
         $apiKey = getIpInfoEnvironmentValue($apiKeyEnv);
         if (!is_string($apiKey) || trim($apiKey) === '') {
@@ -1638,11 +1661,44 @@ function mergeEarlierProviderLocation($providerLocation, $earlierLocation)
         array_key_exists('latitude', $earlierLocation) ||
         array_key_exists('longitude', $earlierLocation);
 
+    $locationDetailScore = function ($location) {
+        $score = 0;
+        if (normalizeIpInfoText($location['city'] ?? null) !== null) {
+            $score += 4;
+        }
+        if (normalizeIpInfoText($location['region'] ?? null) !== null) {
+            $score += 2;
+        }
+        if (is_array(normalizeIpInfoCoordinates($location))) {
+            $score += 4;
+        }
+        if (normalizeIpInfoCountryCode($location) !== null ||
+            normalizeIpInfoCountryName($location) !== null) {
+            $score += 1;
+        }
+        return $score;
+    };
+    $providerScore = $locationDetailScore($providerLocation);
+    $earlierScore = $locationDetailScore($earlierLocation);
+
     if (!approximateLocationCountriesCompatible($providerLocation, $earlierLocation)) {
+        if ($providerScore > $earlierScore && $providerHasPlace) {
+            return $providerLocation;
+        }
+        if ($earlierScore > $providerScore && $earlierHasPlace) {
+            return $earlierLocation;
+        }
         if ($providerHasPlace) {
             return $providerLocation;
         }
         return $earlierLocation;
+    }
+
+    if ($earlierScore > $providerScore && $earlierHasPlace) {
+        $merged = $earlierLocation;
+        $merged = supplementLocationCountry($merged, $providerLocation);
+        $merged['approximate'] = true;
+        return $merged;
     }
 
     if ($providerHasPlace && $earlierHasPlace) {
@@ -2040,7 +2096,7 @@ if (is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
         if (is_string($localIpInfo)) {
             echo formatResponse_simple($ip, $localIpInfo);
         } else {
-            $r = getIspInfo_ipinfoApi($ip);
+            $r = getIspInfoProviderFallback($ip);
             if (!is_null($r)) {
                 echo $r;
             } else {

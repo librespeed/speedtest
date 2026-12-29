@@ -22,7 +22,7 @@ $log = $_POST['log'];
 if (isset($redact_ip_addresses) && true === $redact_ip_addresses) {
     $ip = '0.0.0.0';
     $ispinfo = redactTelemetryText(redactTelemetryIspInfo($ispinfo));
-    $log = redactTelemetryText($log);
+    $log = redactTelemetryLog($log);
 }
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0, s-maxage=0');

@@ -15,11 +15,102 @@ function redactTelemetryText($text)
     return is_string($text) ? $text : '';
 }
 
+function getSafeTelemetryIspInfoPayload()
+{
+    return '{"processedString":"0.0.0.0","rawIspInfo":""}';
+}
+
+function findTelemetryLogJsonEnd($log, $start)
+{
+    $length = strlen($log);
+    $depth = 0;
+    $inString = false;
+    $escaped = false;
+    for ($position = $start; $position < $length; $position++) {
+        $character = $log[$position];
+        if ($inString) {
+            if ($escaped) {
+                $escaped = false;
+            } elseif ($character === '\\') {
+                $escaped = true;
+            } elseif ($character === '"') {
+                $inString = false;
+            }
+            continue;
+        }
+        if ($character === '"') {
+            $inString = true;
+        } elseif ($character === '{') {
+            $depth++;
+        } elseif ($character === '}' && $depth > 0) {
+            $depth--;
+            if ($depth === 0) {
+                return $position;
+            }
+        }
+    }
+    return null;
+}
+
+function getTelemetryLogEntrySuffix($log, $offset)
+{
+    if (preg_match('/\A(,\s*took\s*[0-9]+ms[^\r\n]*)/', substr($log, $offset), $matches) === 1) {
+        return $matches[1];
+    }
+    return null;
+}
+
+function redactTelemetryLog($log)
+{
+    if (!is_string($log)) {
+        return $log;
+    }
+    $safePayload = getSafeTelemetryIspInfoPayload();
+    $redacted = '';
+    $cursor = 0;
+    $length = strlen($log);
+    while (preg_match('/^[^\r\n]*:\s*IP:\s*/m', $log, $match, PREG_OFFSET_CAPTURE, $cursor) === 1) {
+        $entryStart = $match[0][1];
+        $jsonStart = $entryStart + strlen($match[0][0]);
+        $redacted .= substr($log, $cursor, $jsonStart - $cursor);
+        $jsonEnd = findTelemetryLogJsonEnd($log, $jsonStart);
+        if ($jsonEnd === null) {
+            $lineEnd = strpos($log, "\n", $jsonStart);
+            $lineEnd = $lineEnd === false ? $length : $lineEnd;
+            $remaining = substr($log, $jsonStart, $lineEnd - $jsonStart);
+            $suffix = null;
+            if (preg_match('/,\s*took\s*[0-9]+ms[^\r\n]*$/', $remaining, $suffixMatch) === 1) {
+                $suffix = $suffixMatch[0];
+            }
+            $redacted .= $safePayload . ($suffix !== null ? $suffix : '');
+            $cursor = $suffix !== null ? $lineEnd : $lineEnd;
+            if ($cursor < $length) {
+                continue;
+            }
+            break;
+        }
+        $payload = substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
+        $decoded = json_decode($payload, true);
+        $redactedPayload = is_array($decoded)
+            ? redactTelemetryIspInfo($payload)
+            : $safePayload;
+        $suffix = getTelemetryLogEntrySuffix($log, $jsonEnd + 1);
+        $redacted .= $redactedPayload . ($suffix !== null ? $suffix : '');
+        $cursor = $suffix !== null ? $jsonEnd + 1 + strlen($suffix) : $jsonEnd + 1;
+    }
+    $redacted .= substr($log, $cursor);
+    return redactTelemetryText($redacted);
+}
+
 function redactTelemetryIspInfo($ispinfo)
 {
     $decoded = json_decode($ispinfo, true);
     if (!is_array($decoded)) {
-        return $ispinfo;
+        return getSafeTelemetryIspInfoPayload();
+    }
+    if (!array_key_exists('processedString', $decoded) &&
+        !array_key_exists('rawIspInfo', $decoded)) {
+        return getSafeTelemetryIspInfoPayload();
     }
 
     foreach (
@@ -103,10 +194,16 @@ function redactTelemetryIspInfo($ispinfo)
             $ispName = trim($raw['asn']['name']);
         }
     }
-    $decoded['processedString'] = '0.0.0.0';
+    $redactedRaw = is_array($decoded['rawIspInfo'] ?? null)
+        ? $decoded['rawIspInfo']
+        : '';
+    $processedString = '0.0.0.0';
     if ($ispName !== '') {
-        $decoded['processedString'] .= ' - ' . $ispName;
+        $processedString .= ' - ' . $ispName;
     }
 
-    return json_encode($decoded, JSON_UNESCAPED_SLASHES);
+    return json_encode([
+        'processedString' => $processedString,
+        'rawIspInfo' => $redactedRaw,
+    ], JSON_UNESCAPED_SLASHES);
 }
