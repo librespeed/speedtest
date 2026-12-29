@@ -1610,30 +1610,18 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     header('Cache-Control: post-check=0, pre-check=0', false);
     header('Pragma: no-cache');
 
-$ip = getClientIp();
-$proxyIp = getenv('HIDE_PROXY_IP');
-$packIp = function ($address) {
-    $packed = inet_pton($address);
-    if (is_string($packed) && strlen($packed) === 16 &&
-        substr($packed, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
-        return substr($packed, 12);
-    }
-    return $packed;
-};
-if (is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
-    $packIp($ip) === $packIp($proxyIp)) {
-    echo formatResponse_simple('');
-} elseif (isset($_GET['isp'])) {
-    if (isIpInfoDisabled()) {
-        echo formatResponse_simple($ip);
-    } else {
-        $localIpInfo = getLocalOrPrivateIpInfo($ip);
-        if (is_string($localIpInfo)) {
-            echo formatResponse_simple($ip, $localIpInfo);
+    $ip = getClientIp();
+    $proxyIp = getenv('HIDE_PROXY_IP');
+    $proxyIp = is_string($proxyIp) ? normalizeCandidateIp($proxyIp) : false;
+    if ($proxyIp !== false && normalizeCandidateIp($ip) === $proxyIp) {
+        echo formatResponse_simple('');
+    } elseif (isset($_GET['isp'])) {
+        if (isIpInfoDisabled()) {
+            echo formatResponse_simple($ip);
         } else {
-            $r = getIspInfo_ipinfoApi($ip);
-            if (!is_null($r)) {
-                echo $r;
+            $localIpInfo = getLocalOrPrivateIpInfo($ip);
+            if (is_string($localIpInfo)) {
+                echo formatResponse_simple($ip, $localIpInfo);
             } else {
                 $r = getIspInfoProviderFallback($ip);
                 if (!is_null($r)) {
@@ -1643,8 +1631,7 @@ if (is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
                 }
             }
         }
+    } else {
+        echo formatResponse_simple($ip);
     }
-} else {
-    echo formatResponse_simple($ip);
-}
 }
