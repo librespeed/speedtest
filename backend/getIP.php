@@ -581,9 +581,7 @@ function ipInfoHttpGet($url)
     $status = null;
     $responseHeaders = function_exists('http_get_last_response_headers')
         ? http_get_last_response_headers()
-        : (isset($http_response_header) && is_array($http_response_header)
-            ? $http_response_header
-            : null);
+        : null;
     if (is_array($responseHeaders)) {
         foreach ($responseHeaders as $header) {
             if (preg_match('/^HTTP\/\S+\s+(\d{3})\b/', $header, $match) === 1) {
