@@ -72,7 +72,7 @@ function redactTelemetryLog($log)
     $length = strlen($log);
     while (
         preg_match(
-            '/^[^\r\n]*:\s*IP:\s*(?=\{)/m',
+            '/^[^\r\n]*:\s*IP:\s*/m',
             $log,
             $match,
             PREG_OFFSET_CAPTURE,
@@ -86,19 +86,19 @@ function redactTelemetryLog($log)
         $jsonEnd = findTelemetryLogJsonEnd($log, $jsonStart);
         if ($jsonEnd === null) {
             $remaining = substr($log, $jsonStart);
-            if (preg_match(
-                '/,\s*took\s*[0-9]+ms[^\r\n]*/',
-                $remaining,
-                $suffixMatch,
-                PREG_OFFSET_CAPTURE
-            ) === 1) {
-                $suffixStart = $suffixMatch[0][1];
-                $redacted .= $safePayload . $suffixMatch[0][0];
-                $cursor = $jsonStart + $suffixStart + strlen($suffixMatch[0][0]);
+            $lineEnd = strpos($remaining, "\n");
+            $lineEnd = $lineEnd === false ? $length : $jsonStart + $lineEnd;
+            $restOfLine = substr($log, $jsonStart, $lineEnd - $jsonStart);
+            $suffix = null;
+            if (preg_match('/,\s*took\s*[0-9]+ms[^\r\n]*$/', $restOfLine, $suffixMatch) === 1 &&
+                substr($restOfLine, strlen($restOfLine) - strlen($suffixMatch[0]) - 1, 1) !== '"') {
+                $suffix = $suffixMatch[0];
+            }
+            $redacted .= $safePayload . ($suffix !== null ? $suffix : '');
+            $cursor = $lineEnd;
+            if ($cursor < $length) {
                 continue;
             }
-            $redacted .= $safePayload;
-            $cursor = $length;
             break;
         }
 
@@ -128,6 +128,10 @@ function redactTelemetryIspInfo($ispinfo)
 {
     $decoded = json_decode($ispinfo, true);
     if (!is_array($decoded)) {
+        return getSafeTelemetryIspInfoPayload();
+    }
+    if (!array_key_exists('processedString', $decoded) &&
+        !array_key_exists('rawIspInfo', $decoded)) {
         return getSafeTelemetryIspInfoPayload();
     }
 
@@ -212,10 +216,16 @@ function redactTelemetryIspInfo($ispinfo)
             $ispName = trim($raw['asn']['name']);
         }
     }
-    $decoded['processedString'] = '0.0.0.0';
+    $redactedRaw = is_array($decoded['rawIspInfo'] ?? null)
+        ? $decoded['rawIspInfo']
+        : '';
+    $processedString = '0.0.0.0';
     if ($ispName !== '') {
-        $decoded['processedString'] .= ' - ' . $ispName;
+        $processedString .= ' - ' . $ispName;
     }
 
-    return json_encode($decoded, JSON_UNESCAPED_SLASHES);
+    return json_encode([
+        'processedString' => $processedString,
+        'rawIspInfo' => $redactedRaw,
+    ], JSON_UNESCAPED_SLASHES);
 }

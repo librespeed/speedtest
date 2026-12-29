@@ -2374,16 +2374,11 @@ if (is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
         if (is_string($localIpInfo)) {
             echo formatResponse_simple($ip, $localIpInfo);
         } else {
-            $r = getIspInfo_ipinfoApi($ip);
+            $r = getIspInfoProviderFallback($ip);
             if (!is_null($r)) {
                 echo $r;
             } else {
-                $r = getIspInfoProviderFallback($ip);
-                if (!is_null($r)) {
-                    echo $r;
-                } else {
-                    echo formatResponse_simple($ip);
-                }
+                echo formatResponse_simple($ip);
             }
         }
     }
