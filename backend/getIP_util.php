@@ -14,8 +14,11 @@
  */
 function normalizeCandidateIp($raw, $extraFlags = 0)
 {
+    if (!is_string($raw)) {
+        return false;
+    }
     $ip = trim($raw);
-    // For XFF-like values, take the first address before a comma.
+    // Header values such as X-Forwarded-For may contain an address chain.
     if (($pos = strpos($ip, ',')) !== false) {
         $ip = trim(substr($ip, 0, $pos));
     }
@@ -39,7 +42,26 @@ function isIpInCidr($ip, $network)
         return false;
     }
     if (strpos($network, '/') === false) {
-        return hash_equals((string) normalizeCandidateIp($network), (string) $ip);
+        $networkIp = normalizeCandidateIp($network);
+        $candidateIp = normalizeCandidateIp($ip);
+        if ($networkIp === false || $candidateIp === false) {
+            return false;
+        }
+        $networkPacked = @inet_pton($networkIp);
+        $candidatePacked = @inet_pton($candidateIp);
+        if ($networkPacked === false || $candidatePacked === false) {
+            return false;
+        }
+        if (strlen($networkPacked) === 16 &&
+            substr($networkPacked, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+            $networkPacked = substr($networkPacked, 12);
+        }
+        if (strlen($candidatePacked) === 16 &&
+            substr($candidatePacked, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+            $candidatePacked = substr($candidatePacked, 12);
+        }
+        return strlen($networkPacked) === strlen($candidatePacked) &&
+            hash_equals($networkPacked, $candidatePacked);
     }
     list($networkAddress, $prefixText) = explode('/', $network, 2);
     $networkAddress = normalizeCandidateIp($networkAddress);

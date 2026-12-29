@@ -575,7 +575,26 @@ function ipInfoHttpGet($url)
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
     ]);
     $json = @file_get_contents($url, false, $context);
-    return is_string($json) ? $json : null;
+    if (!is_string($json)) {
+        return null;
+    }
+    $status = null;
+    $responseHeaders = function_exists('http_get_last_response_headers')
+        ? http_get_last_response_headers()
+        : (isset($http_response_header) && is_array($http_response_header)
+            ? $http_response_header
+            : null);
+    if (is_array($responseHeaders)) {
+        foreach ($responseHeaders as $header) {
+            if (preg_match('/^HTTP\/\S+\s+(\d{3})\b/', $header, $match) === 1) {
+                $status = (int) $match[1];
+            }
+        }
+    }
+    if ($status === 408 || $status === 429 || ($status !== null && $status >= 500)) {
+        return null;
+    }
+    return $json;
 }
 
 function buildIpInfoApiUrl($ip, $apiKey = '')
@@ -1329,11 +1348,11 @@ function mergeProviderResponseWithLocal($localJson, $providerResponse)
     $providerLocation = is_array($providerResponse['location'] ?? null)
         ? $providerResponse['location']
         : null;
-    $location = mergeApproximateLocations($localLocation, $providerLocation);
+    $location = mergeApproximateLocations($providerLocation, $localLocation);
 
     $localIsp = normalizeIspName($localRaw);
     $providerIsp = normalizeIspName($providerRaw);
-    $isp = $localIsp ?: $providerIsp;
+    $isp = $providerIsp ?: $localIsp;
     $countryCode = is_array($location)
         ? normalizeIpInfoCountryCode($location)
         : null;
@@ -1365,6 +1384,82 @@ function mergeProviderResponseWithLocal($localJson, $providerResponse)
     return $response;
 }
 
+function mergeProviderLocationOnly($retainedResponse, $providerResponse)
+{
+    if (!is_array($retainedResponse)) {
+        return $providerResponse;
+    }
+    if (!is_array($providerResponse)) {
+        return $retainedResponse;
+    }
+    $retainedRaw = is_array($retainedResponse['rawIspInfo'] ?? null)
+        ? $retainedResponse['rawIspInfo']
+        : [];
+    $providerRaw = is_array($providerResponse['rawIspInfo'] ?? null)
+        ? $providerResponse['rawIspInfo']
+        : [];
+    $retainedLocation = is_array($retainedResponse['location'] ?? null)
+        ? $retainedResponse['location']
+        : null;
+    $providerLocation = is_array($providerResponse['location'] ?? null)
+        ? $providerResponse['location']
+        : null;
+    $response = [
+        'processedString' => $retainedResponse['processedString'] ?? '',
+        'rawIspInfo' => array_replace_recursive($retainedRaw, $providerRaw),
+    ];
+    $location = mergeApproximateLocations($providerLocation, $retainedLocation);
+    if (is_array($location)) {
+        $response['location'] = $location;
+    }
+    return $response;
+}
+
+function finalizeIpInfoFallbackDistance($response)
+{
+    if (!is_array($response) ||
+        !isset($_GET['distance']) ||
+        !in_array($_GET['distance'], ['mi', 'km'], true)) {
+        return $response;
+    }
+    $location = is_array($response['location'] ?? null)
+        ? $response['location']
+        : null;
+    $coordinates = is_array($location)
+        ? normalizeIpInfoCoordinates($location)
+        : null;
+    if (!is_array($coordinates)) {
+        $raw = is_array($response['rawIspInfo'] ?? null)
+            ? $response['rawIspInfo']
+            : [];
+        $loc = providerString($raw['loc'] ?? null);
+        $coordinates = is_string($loc) ? parseIpInfoLocationString($loc) : null;
+    }
+    if (!is_array($coordinates)) {
+        return $response;
+    }
+    $serverLoc = getIpInfoServerLoc(getIpInfoApiKey());
+    if (!is_string($serverLoc)) {
+        return $response;
+    }
+    $distance = calculateIpInfoDistance(
+        $coordinates[0] . ',' . $coordinates[1],
+        $serverLoc,
+        $_GET['distance']
+    );
+    if (!is_string($distance)) {
+        return $response;
+    }
+    $processed = is_string($response['processedString'] ?? null)
+        ? $response['processedString']
+        : '';
+    if (!preg_match('/\s\([^)]+(?:km|mi)\)$/', $processed)) {
+        $processed .= ' (' . $distance . ')';
+        $response['processedString'] = $processed;
+    }
+    return $response;
+}
+
 function getIspInfoProviderFallback($ip)
 {
     if (isIpInfoDisabled()) {
@@ -1375,7 +1470,7 @@ function getIspInfoProviderFallback($ip)
     }
     $cached = getPositiveProviderCache($ip);
     if (is_array($cached)) {
-        return json_encode($cached);
+        return json_encode(finalizeIpInfoFallbackDistance($cached));
     }
     if (getNegativeProviderCache($ip)) {
         return null;
@@ -1383,9 +1478,15 @@ function getIspInfoProviderFallback($ip)
 
     $localJson = getIspInfo_ipinfoOfflineDb($ip);
     $local = is_string($localJson) ? json_decode($localJson, true) : null;
+    $localIsp = is_array($local)
+        ? normalizeIspName(is_array($local['rawIspInfo'] ?? null)
+            ? $local['rawIspInfo']
+            : [])
+        : null;
     $localComplete = is_array($local) &&
         isset($local['location']['city'], $local['location']['country']) &&
-        is_array(normalizeIpInfoCoordinates($local['location']));
+        is_array(normalizeIpInfoCoordinates($local['location'])) &&
+        $localIsp !== null;
     if ($localComplete) {
         setPositiveProviderCache($ip, $local);
         return $localJson;
@@ -1400,6 +1501,7 @@ function getIspInfoProviderFallback($ip)
         : 8;
     $attempted = 0;
     $providerResponse = null;
+    $locationOnlyProviderResponse = null;
 
     foreach ($registry['providers'] as $provider) {
         if ($attempted >= $maxAttempts) {
@@ -1433,12 +1535,27 @@ function getIspInfoProviderFallback($ip)
             setProviderCooldown($providerId);
             continue;
         }
+        $normalizedIsp = normalizeIspName(
+            is_array($normalized['rawIspInfo'] ?? null)
+                ? $normalized['rawIspInfo']
+                : []
+        );
+        if ($normalizedIsp === null) {
+            $locationOnlyProviderResponse = is_array($locationOnlyProviderResponse)
+                ? mergeProviderLocationOnly($locationOnlyProviderResponse, $normalized)
+                : $normalized;
+            continue;
+        }
         $providerResponse = $normalized;
         break;
     }
 
+    if (!is_array($providerResponse) && is_array($locationOnlyProviderResponse)) {
+        $providerResponse = $locationOnlyProviderResponse;
+    }
     $response = mergeProviderResponseWithLocal($localJson, $providerResponse);
     if (is_array($response)) {
+        $response = finalizeIpInfoFallbackDistance($response);
         setPositiveProviderCache($ip, $response);
         return json_encode($response);
     }
@@ -1612,8 +1729,22 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
 
     $ip = getClientIp();
     $proxyIp = getenv('HIDE_PROXY_IP');
-    $proxyIp = is_string($proxyIp) ? normalizeCandidateIp($proxyIp) : false;
-    if ($proxyIp !== false && normalizeCandidateIp($ip) === $proxyIp) {
+    $proxyIp = is_string($proxyIp) && strpos($proxyIp, ',') === false
+        ? normalizeCandidateIp($proxyIp)
+        : false;
+    $proxyIpPacked = $proxyIp !== false ? @inet_pton($proxyIp) : false;
+    $ipPacked = @inet_pton(normalizeCandidateIp($ip));
+    if ($proxyIpPacked !== false && $ipPacked !== false &&
+        strlen($proxyIpPacked) === 16 &&
+        substr($proxyIpPacked, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+        $proxyIpPacked = substr($proxyIpPacked, 12);
+    }
+    if ($ipPacked !== false && strlen($ipPacked) === 16 &&
+        substr($ipPacked, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+        $ipPacked = substr($ipPacked, 12);
+    }
+    if ($proxyIpPacked !== false && $ipPacked !== false &&
+        hash_equals($proxyIpPacked, $ipPacked)) {
         echo formatResponse_simple('');
     } elseif (isset($_GET['isp'])) {
         if (isIpInfoDisabled()) {
