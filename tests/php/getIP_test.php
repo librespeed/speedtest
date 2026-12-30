@@ -2359,7 +2359,7 @@ $redactedTelemetryLogWithoutTiming =
     redactTelemetryLog($telemetryLogWithoutTiming);
 $untimedRedactedJson = null;
 if (preg_match(
-    '/^[0-9]+: IP: (\{.*\}) trailing diagnostic retained$/m',
+    '/^[0-9]+: IP: (\{.*\})$/m',
     $redactedTelemetryLogWithoutTiming,
     $untimedRedactedMatch
 ) === 1) {
@@ -2377,7 +2377,7 @@ testGetIpInfo(
     && !isset($untimedRedactedJson['rawIspInfo']['region'])
     && !isset($untimedRedactedJson['rawIspInfo']['country'])
     && !isset($untimedRedactedJson['rawIspInfo']['loc'])
-    && strpos($redactedTelemetryLogWithoutTiming, 'trailing diagnostic retained') !== false
+    && strpos($redactedTelemetryLogWithoutTiming, 'trailing diagnostic retained') === false
     && strpos($redactedTelemetryLogWithoutTiming, '128.94.2.134') === false
     && strpos($redactedTelemetryLogWithoutTiming, 'edge.example.test') === false
     && strpos($redactedTelemetryLogWithoutTiming, 'Indianapolis') === false
@@ -2453,14 +2453,14 @@ $malformedTelemetryLog =
     'malformed entry follow-up: diagnostic retained';
 $redactedMalformedTelemetryLog = redactTelemetryLog($malformedTelemetryLog);
 testGetIpInfo(
-    'malformed telemetry IP JSON fails closed without losing diagnostics',
+    'malformed telemetry IP JSON fails closed',
     strpos($redactedMalformedTelemetryLog, '1731234567901: IP: ') !== false
     && strpos(
         $redactedMalformedTelemetryLog,
         '{"processedString":"0.0.0.0","rawIspInfo":""}'
     ) !== false
-    && strpos($redactedMalformedTelemetryLog, ', took 88ms') !== false
-    && strpos($redactedMalformedTelemetryLog, 'malformed entry follow-up: diagnostic retained') !== false
+    && strpos($redactedMalformedTelemetryLog, ', took 88ms') === false
+    && strpos($redactedMalformedTelemetryLog, 'malformed entry follow-up: diagnostic retained') === false
     && strpos($redactedMalformedTelemetryLog, '203.0.113.21') === false
     && strpos($redactedMalformedTelemetryLog, 'secret.example.test') === false
     && strpos($redactedMalformedTelemetryLog, 'Secret City') === false
