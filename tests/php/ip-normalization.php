@@ -1,7 +1,7 @@
 <?php
 
 // Run with: php tests/php/ip-normalization.php
-require dirname(__DIR__, 2) . '/backend/getIP_util.php';
+require dirname(dirname(__DIR__)) . '/backend/getIP_util.php';
 
 $cases = [
     ['IPv4', ' 192.0.2.1 ', 0, '192.0.2.1'],
@@ -16,7 +16,8 @@ $cases = [
     ['IPv4 flag rejects mapped IPv6', '::ffff:192.0.2.1', FILTER_FLAG_IPV4, false],
 ];
 $failed = 0;
-foreach ($cases as [$name, $value, $flags, $expected]) {
+foreach ($cases as $case) {
+    list($name, $value, $flags, $expected) = $case;
     $actual = normalizeCandidateIp($value, $flags);
     if ($actual !== $expected) {
         fwrite(STDERR, "FAIL $name: " . var_export($actual, true) . PHP_EOL);
@@ -31,7 +32,8 @@ $clientCases = [
     ['invalid remote fallback', ['REMOTE_ADDR' => 'invalid'], 'invalid'],
 ];
 putenv('TRUSTED_PROXIES=198.51.100.1');
-foreach ($clientCases as [$name, $server, $expected]) {
+foreach ($clientCases as $case) {
+    list($name, $server, $expected) = $case;
     $_SERVER = $server;
     $actual = getClientIp();
     if ($actual !== $expected) {
