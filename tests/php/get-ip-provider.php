@@ -39,6 +39,10 @@ class FixtureHttps {
                 ($context['ssl']['verify_peer_name'] ?? null) !== true) {
                 throw new RuntimeException('Unsafe provider transport settings');
             }
+            $expectedIp = getenv('TEST_PROVIDER_IP');
+            if ($expectedIp !== '' && $path !== 'https://ipwho.is/' . rawurlencode($expectedIp)) {
+                throw new RuntimeException('Unexpected provider IP: ' . $path);
+            }
         }
         file_put_contents(getenv('TEST_LOG'), $provider . "\n", FILE_APPEND);
         $responses = json_decode(getenv('TEST_RESPONSES'), true);
@@ -61,6 +65,7 @@ putenv('IPWHOIS_FALLBACK=' . ($case['enabled'] ?? ''));
 putenv('DISABLE_IPINFO=' . ($case['disabled'] ?? ''));
 putenv('HIDE_PROXY_IP=' . ($case['hidden'] ?? ''));
 putenv('TEST_NO_KEY=' . (empty($case['noKey']) ? '' : '1'));
+putenv('TEST_PROVIDER_IP=' . ($case['providerIp'] ?? ''));
 putenv('TEST_RESPONSES=' . json_encode($case['responses'] ?? []));
 putenv('TEST_OFFLINE=' . json_encode($case['offline'] ?? null));
 putenv('TEST_LOG=' . $argv[2]);
@@ -88,6 +93,8 @@ $cases = [
     ['primary wins', ['enabled' => 'true', 'responses' => ['ipinfo' => json_encode($primaryData), 'ipwhois' => $valid]], $primary, ['ipinfo']],
     ['fallback succeeds', ['enabled' => 'true', 'responses' => ['ipwhois' => $valid], 'offline' => $offline], $online, ['ipinfo', 'ipwhois']],
     ['fallback without API key', ['enabled' => 'true', 'noKey' => true, 'responses' => ['ipwhois' => $valid]], $online, ['ipwhois']],
+    ['mapped public IP normalized', ['enabled' => 'true', 'ip' => '::FFFF:8.8.8.8', 'providerIp' => '8.8.8.8',
+        'responses' => ['ipwhois' => $valid]], $online, ['ipinfo', 'ipwhois']],
     ['offline after provider failure', ['enabled' => 'true', 'offline' => $offline], $local, ['ipinfo', 'ipwhois']],
     ['IP only after failures', ['enabled' => 'true'], $simple, ['ipinfo', 'ipwhois']],
     ['disabled skips fallback', ['enabled' => 'true', 'disabled' => 'true', 'offline' => $offline], $local, ['ipinfo']],
@@ -101,6 +108,10 @@ $cases = [
         ['processedString' => '2606:4700:4700::1111 - IPv6 ISP', 'rawIspInfo' => ['org' => 'IPv6 ISP', 'source' => 'ipwhois']], ['ipinfo', 'ipwhois']],
     ['IPv6 documentation address blocked', ['enabled' => 'true', 'ip' => '2001:db8::1'],
         ['processedString' => '2001:db8::1', 'rawIspInfo' => ''], ['ipinfo']],
+    ['new IPv6 documentation prefix blocked', ['enabled' => 'true', 'ip' => '3fff:fff:ffff::1'],
+        ['processedString' => '3fff:fff:ffff::1', 'rawIspInfo' => ''], ['ipinfo']],
+    ['mapped reserved IP blocked', ['enabled' => 'true', 'ip' => '::FFFF:203.0.113.1'],
+        ['processedString' => '::FFFF:203.0.113.1', 'rawIspInfo' => ''], ['ipinfo']],
     ['failure payload', ['enabled' => 'true', 'responses' => ['ipwhois' => '{"success":false,"connection":{"isp":"Bad"}}']], $simple, ['ipinfo', 'ipwhois']],
     ['malformed JSON', ['enabled' => 'true', 'responses' => ['ipwhois' => '{']], $simple, ['ipinfo', 'ipwhois']],
     ['missing success', ['enabled' => 'true', 'responses' => ['ipwhois' => '{"connection":{"isp":"Bad"}}']], $simple, ['ipinfo', 'ipwhois']],

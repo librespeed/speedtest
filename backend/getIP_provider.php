@@ -1,14 +1,22 @@
 <?php
 
-function isProviderPublicIp($ip){
-    if (!is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+function normalizeProviderIp($ip){
+    if (!is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP)) {
         return false;
     }
     $packed = inet_pton($ip);
     if (strlen($packed) === 16 && substr($packed, 0, 12) === str_repeat("\0", 10)."\xff\xff") {
-        $ip = inet_ntop(substr($packed, 12));
-        $packed = inet_pton($ip);
+        return inet_ntop(substr($packed, 12));
     }
+    return $ip;
+}
+
+function isProviderPublicIp($ip){
+    $ip = normalizeProviderIp($ip);
+    if ($ip === false || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        return false;
+    }
+    $packed = inet_pton($ip);
     $reserved = strlen($packed) === 4 ? [
         ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
         ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
@@ -18,7 +26,7 @@ function isProviderPublicIp($ip){
     ] : [
         ['::', 3], ['4000::', 2], ['8000::', 1],
         ['2001::', 32], ['2001:2::', 48], ['2001:10::', 28],
-        ['2001:db8::', 32], ['2002::', 16],
+        ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20],
     ];
     foreach ($reserved as $network) {
         $prefix = $network[1];
@@ -35,6 +43,7 @@ function isProviderPublicIp($ip){
 }
 
 function getIspInfo_ipwhois($ip){
+    $ip = normalizeProviderIp($ip);
     if (!isProviderPublicIp($ip)) {
         return null;
     }
