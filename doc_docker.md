@@ -82,7 +82,7 @@ Here's a list of additional environment variables available in this mode:
 * __`PASSWORD`__: Password to access the stats page. If not set, stats page will not allow accesses.
 * __`GDPR_EMAIL`__: Email address displayed in the privacy policy for data deletion requests. If not set, the default placeholder text will be shown. This should be set to comply with GDPR requirements when running in production. Must be specified when telemetry is enabled. Note: the old `EMAIL` environment variable is still accepted as a fallback but is deprecated — please migrate to `GDPR_EMAIL`.
 * __`HIDE_PROXY_IP`__: A single reverse proxy IPv4 or IPv6 address to suppress from [`getIP.php`](doc.md#getipphp) responses when it is resolved as the client IP. Set this on the container serving the endpoint. Unset by default.
-* __`TRUSTED_PROXIES`__: Comma-separated trusted proxy IPs or CIDRs; unset by default. Set this on the container serving the backend to enable forwarding headers. See [`getIP.php`](doc.md#getipphp) for header precedence, proxy-chain behavior, and required proxy configuration.
+* __`TRUSTED_PROXIES`__: Comma-separated trusted proxy IPs or CIDRs; unset by default. Set this on each container that receives proxied requests and needs the client IP: the backend for `getIP.php`, and the frontend when telemetry is enabled. In a split deployment, their trusted proxy addresses may differ. See [`getIP.php`](doc.md#getipphp) for header precedence, proxy-chain behavior, and required proxy configuration.
 * __`DISABLE_IPINFO`__: If set to `true`, ISP info and distance will not be fetched from either [ipinfo.io](https://ipinfo.io) or the offline database. Default: value: `false`
 * __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement)
 * __`DISTANCE`__: When `DISABLE_IPINFO` is set to false, this specifies how the distance from the server is measured. Can be either `km` for kilometers, `mi` for miles, or an empty string to disable distance measurement. Requires an [ipinfo.io](https://ipinfo.io) API key. Default value: `km`
@@ -167,6 +167,8 @@ The test can be accessed on port 80.
 The frontend, standalone, and dual modes retain the full UI web root, including the design switcher, static assets, and configuration files. Their container health checks probe the UI entrypoint at `/`.
 
 The list of environment variables available in this mode is the same as [above in standalone mode](#standalone-mode).
+
+If telemetry is enabled behind a reverse proxy, set `TRUSTED_PROXIES` on the frontend container for the proxies serving it; configure each proxied backend separately for its own `getIP.php` requests.
 
 If you want the Docker frontend to load its server list from another URL instead of `/servers.json`, set `SERVER_LIST_URL`:
 
