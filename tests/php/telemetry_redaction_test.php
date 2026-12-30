@@ -1,0 +1,107 @@
+<?php
+
+// Run with: php tests/php/telemetry_redaction_test.php
+require_once dirname(__DIR__, 2) . '/results/telemetry_redaction.php';
+
+$masterPayload = json_encode([
+    'processedString' => '203.0.113.1 - Example Networks, US (120 mi)',
+    'rawIspInfo' => [
+        'ip' => '203.0.113.1',
+        'hostname' => 'client.example.com',
+        'org' => 'AS123 Example Networks',
+        'city' => 'Secret City',
+        'region' => 'Secret Region',
+        'country' => 'US',
+        'loc' => '39.7684,-86.1581',
+        'postal' => '46204',
+        'timezone' => 'America/Indiana/Indianapolis',
+        'unexpected' => ['location' => 'Secret City'],
+    ],
+]);
+$safePayload = redactTelemetryText(redactTelemetryIspInfo($masterPayload));
+$decoded = json_decode($safePayload, true);
+if ($decoded !== [
+    'processedString' => '0.0.0.0 - Example Networks',
+    'rawIspInfo' => ['org' => 'AS123 Example Networks'],
+]) {
+    fwrite(STDERR, "Master ISP payload was not redacted correctly: $safePayload\n");
+    exit(1);
+}
+
+$offlinePayload = json_encode([
+    'processedString' => '2001:db8::1 - Example Networks, United States',
+    'rawIspInfo' => ['as_name' => 'Example Networks', 'country_name' => 'United States'],
+]);
+$decoded = json_decode(redactTelemetryText(redactTelemetryIspInfo($offlinePayload)), true);
+if ($decoded !== [
+    'processedString' => '0.0.0.0 - Example Networks',
+    'rawIspInfo' => ['as_name' => 'Example Networks'],
+]) {
+    fwrite(STDERR, "Offline ISP payload was not redacted correctly\n");
+    exit(1);
+}
+
+foreach (['', '{"processedString":', '{"city":"Secret City"}', null, ['city' => 'Secret City']] as $payload) {
+    if (redactTelemetryIspInfo($payload) !== getSafeTelemetryIspInfoPayload()) {
+        fwrite(STDERR, "Malformed ISP payload did not fail closed\n");
+        exit(1);
+    }
+}
+
+$unsafeLogs = [
+    "1731234567901: IP: {\n\"location\":{\"city\":\"Secret City\",\"latitude\":39.7684",
+    '1731234567901: IP: "rawIspInfo":{"org":"Networks"},"location":{"city":"Secret City","latitude":39.7684}}',
+    "1731234567901: IP: {\"rawIspInfo\":{}}, took 42ms {\"city\":\"Secret City\"}\n",
+    "1731234567901: IP: {\"rawIspInfo\":{}}\n,\"city\":\"Secret City\"",
+    '1731234567901: IP: [{"city":"A"},{"city":"Secret City","latitude":39.7684}], took 42ms',
+    "1731234567901: IP: {\n\"rawIspInfo\":{\"org\":\"Example\"},\n\"city\":\"Secret City\"",
+];
+
+foreach ($unsafeLogs as $index => $log) {
+    $redacted = redactTelemetryLog($log);
+    if (strpos($redacted, 'Secret City') !== false || strpos($redacted, '39.7684') !== false) {
+        fwrite(STDERR, "Location leaked in telemetry case $index\n");
+        exit(1);
+    }
+}
+
+$normalLog = "1731234567901: IP: {\"processedString\":\"203.0.113.1\",\"rawIspInfo\":"
+    . "{\"org\":\"Example Networks\",\"city\":\"Secret City\"}}, took 42ms\n"
+    . "1731234567902: Download test started\n";
+$redacted = redactTelemetryLog($normalLog);
+if (strpos($redacted, 'Secret City') !== false ||
+    strpos($redacted, 'Example Networks') === false ||
+    strpos($redacted, ", took 42ms\n1731234567902: Download test started") === false) {
+    fwrite(STDERR, "Valid telemetry was not redacted or preserved correctly\n");
+    exit(1);
+}
+
+$multilineLog = "1731234567901: IP: " . json_encode(json_decode($masterPayload), JSON_PRETTY_PRINT)
+    . ", took 42ms\n1731234567902: Download test started\n";
+$redacted = redactTelemetryLog($multilineLog);
+if (strpos($redacted, 'Secret City') !== false ||
+    strpos($redacted, '39.7684') !== false ||
+    strpos($redacted, '203.0.113.1') !== false ||
+    strpos($redacted, 'Example Networks') === false ||
+    strpos($redacted, "1731234567902: Download test started") === false) {
+    fwrite(STDERR, "Multiline telemetry was not redacted or preserved correctly\n");
+    exit(1);
+}
+
+$asnPayload = json_encode([
+    'processedString' => '203.0.113.1 - Example {Networks}, US',
+    'rawIspInfo' => ['asn' => ['name' => 'Example {Networks}', 'city' => 'Secret City']],
+]);
+$redacted = redactTelemetryLog("1731234567901: IP: $asnPayload, took 42ms\n");
+if (strpos($redacted, 'Secret City') !== false ||
+    strpos($redacted, 'Example {Networks}') === false ||
+    strpos($redacted, ', took 42ms') === false) {
+    fwrite(STDERR, "Nested ASN telemetry was not redacted or preserved correctly\n");
+    exit(1);
+}
+
+if (redactTelemetryLog(['location' => 'Secret City']) !== '') {
+    fwrite(STDERR, "Non-string log did not fail closed\n");
+    exit(1);
+}
+echo "Telemetry redaction tests passed\n";
