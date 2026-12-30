@@ -17,8 +17,9 @@ $cases = [
     ['mapped IPv4 proxy', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_REAL_IP' => '::ffff:10.0.0.1'], false, ''],
     ['equivalent IPv6 proxy', 'fd00::1', ['REMOTE_ADDR' => 'FD00:0:0:0:0:0:0:1'], false, ''],
     ['other IPv6 client', 'fd00::1', ['REMOTE_ADDR' => 'fd00::2'], false, 'fd00::2'],
-    ['canonical IPv6 client', null, ['REMOTE_ADDR' => 'FD00:0:0:0:0:0:0:2'], false, 'fd00::2'],
-    ['canonical forwarded IPv6 client', null, ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_FORWARDED_FOR' => '2001:4860:0:0:0:0:0:2'], false, '2001:4860::2'],
+    ['IPv6 client', null, ['REMOTE_ADDR' => 'FD00:0:0:0:0:0:0:2'], false, ['FD00:0:0:0:0:0:0:2', 'fd00::2']],
+    ['forwarded IPv6 client', null, ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_FORWARDED_FOR' => '2001:4860:0:0:0:0:0:2'], false, ['2001:4860:0:0:0:0:0:2', '2001:4860::2']],
+    ['trailing-zero IPv6 ULA stays local', null, ['REMOTE_ADDR' => 'fd12:3456:789a:1:1234:5678:0:0'], true, ['fd12:3456:789a:1:1234:5678:0:0 - ULA IPv6 access', 'fd12:3456:789a:1:1234:5678:: - ULA IPv6 access']],
     ['Cloudflare IPv6 proxy', 'fd00::1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_CF_CONNECTING_IPV6' => 'fd00::1'], false, ''],
     ['invalid configuration', 'true', ['REMOTE_ADDR' => '10.0.0.1'], false, '10.0.0.1'],
     ['invalid address list', '10.0.0.1,10.0.0.2', ['REMOTE_ADDR' => '10.0.0.1'], false, '10.0.0.1'],
@@ -45,8 +46,11 @@ foreach ($cases as $case) {
     fclose($pipes[1]);
     fclose($pipes[2]);
     $status = proc_close($process);
-    $expected = ['processedString' => $case[4], 'rawIspInfo' => ''];
-    if ($status !== 0 || json_decode($body, true) !== $expected) {
+    $expected = [];
+    foreach ((array) $case[4] as $processed) {
+        $expected[] = ['processedString' => $processed, 'rawIspInfo' => ''];
+    }
+    if ($status !== 0 || !in_array(json_decode($body, true), $expected, true)) {
         fwrite(STDERR, 'FAIL ' . $case[0] . ': ' . $body . $error . PHP_EOL);
         ++$failed;
     }

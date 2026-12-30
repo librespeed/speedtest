@@ -144,12 +144,16 @@ function normalizeProxyCandidateIp($raw, $extraFlags = 0)
         return false;
     }
     $ip = trim($raw);
-    if (filter_var($ip, FILTER_VALIDATE_IP, $extraFlags) === false) {
+    if (strpos($ip, ',') !== false) {
+        return false;
+    }
+    $ip = normalizeCandidateIp($ip, $extraFlags);
+    if ($ip === false) {
         return false;
     }
     $packed = inet_pton($ip);
     if (strlen($packed) === 16 && substr($packed, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
         return inet_ntop(substr($packed, 12));
     }
-    return inet_ntop($packed);
+    return $ip;
 }

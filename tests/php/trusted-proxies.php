@@ -34,7 +34,8 @@ $cases = [
 ];
 
 $failed = 0;
-foreach ($cases as [$name, $networks, $server, $expected]) {
+foreach ($cases as $case) {
+    list($name, $networks, $server, $expected) = $case;
     putenv($networks === null ? 'TRUSTED_PROXIES' : 'TRUSTED_PROXIES=' . $networks);
     putenv('TRUSTED_PROXY_IPS');
     unset($_ENV['TRUSTED_PROXIES'], $_ENV['TRUSTED_PROXY_IPS']);
