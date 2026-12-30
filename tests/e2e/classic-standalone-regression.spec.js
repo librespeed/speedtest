@@ -67,6 +67,18 @@ test.describe('Classic standalone regression coverage', () => {
   });
 
   test('modern UI displays ISP and approximate IP-derived location metadata', async ({ page }) => {
+    await page.route('**/server-list.json', route => route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify([{
+        name: 'Local',
+        server: 'http://127.0.0.1:18184',
+        dlURL: 'garbage.php',
+        ulURL: 'empty.php',
+        pingURL: 'empty.php',
+        getIpURL: 'backend/getIP.php',
+        id: 1
+      }])
+    }));
     await page.addInitScript(() => {
       window.__workers = [];
       window.Worker = class FakeWorker {

@@ -25,6 +25,8 @@ $runner = <<<'PHP'
 $case = json_decode($argv[1], true);
 putenv($case[1] === null ? 'HIDE_PROXY_IP' : 'HIDE_PROXY_IP=' . $case[1]);
 $_SERVER = $case[2];
+$_SERVER['SCRIPT_FILENAME'] = realpath('getIP.php');
+putenv('TRUSTED_PROXIES=10.0.0.0/8,fd00::/8');
 $_GET = $case[3] ? ['isp' => 'true', 'distance' => 'km'] : [];
 require 'getIP.php';
 PHP;
