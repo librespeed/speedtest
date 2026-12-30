@@ -13,6 +13,7 @@ define('SERVER_LOCATION_CACHE_FILE', 'getIP_serverLocation.php');
 define('OFFLINE_IPINFO_DB_FILE', 'country_asn.mmdb');
 
 require_once 'getIP_util.php';
+require_once 'getIP_provider.php';
 
 function getLocalOrPrivateIpInfo($ip){
     // ::1/128 is the only localhost ipv6 address. there are no others, no need to strpos this
@@ -189,23 +190,20 @@ if(is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
     $packIp($ip) === $packIp($proxyIp)){
     echo formatResponse_simple('');
 }elseif(isset($_GET['isp'])){
-    //if the user requested the ISP info, we first try to fetch it using ipinfo.io (if there is no api key set it fails without sending data, it can also fail because of rate limiting or invalid responses), then we try with the offline db, if that also fails (or if ISP info was not requested) we just respond with the IP address
+    // Try the ipinfo.io API, the optional ipwho.is fallback, then the offline database.
     $localIpInfo = getLocalOrPrivateIpInfo($ip);
     //local ip, no need to fetch further information
     if (is_string($localIpInfo)) {
         echo formatResponse_simple($ip,$localIpInfo);
     }else{
         $r=getIspInfo_ipinfoApi($ip);
-        if(!is_null($r)){
-            echo $r;
-        }else{
-            $r=getIspInfo_ipinfoOfflineDb($ip);
-            if(!is_null($r)){
-                echo $r;
-            }else{
-                echo formatResponse_simple($ip);
-            }
+        if(is_null($r) && getenv('IPWHOIS_FALLBACK') === 'true' && getenv('DISABLE_IPINFO') !== 'true'){
+            $r=getIspInfo_ipwhois($ip);
         }
+        if(is_null($r)){
+            $r=getIspInfo_ipinfoOfflineDb($ip);
+        }
+        echo !is_null($r) ? $r : formatResponse_simple($ip);
     }
 }else{
     echo formatResponse_simple($ip);

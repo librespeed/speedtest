@@ -90,6 +90,14 @@ __Important:__ The speed test needs write permissions in the installation folder
 The speed test uses the [ipinfo.io](https://ipinfo.io) offline database to detect ISP and country (CC-BY-SA 4.0 license), enabled by default.
 It's possible to use the full [ipinfo.io](https://ipinfo.io) API to detect distance from server as well. This is completely optional and can be enabled by obtaining an [access token](https://ipinfo.io) and putting it in `backend/getIP_ipInfo_apikey.php`. When this feature is enabled, the offline database will only be used as fallback.
 
+Optionally set the PHP process environment variable `IPWHOIS_FALLBACK=true` to try
+[ipwho.is](https://ipwho.is) after an unsuccessful ipinfo.io API lookup and before
+the offline database. This sends the client's public IP address to ipwho.is;
+review its privacy policy before enabling it. The fallback is disabled by default,
+is skipped when `DISABLE_IPINFO=true`, and does not provide distance. Only the ISP
+name and country code are returned, not the provider's full location payload.
+If the provider fails, the offline database and then the IP-only response are used.
+
 #### Telemetry and results sharing
 
 The test supports storing test results and can generate shareable images that users can embed in forum signatures and such.
@@ -772,13 +780,13 @@ Returns client IP, ISP and distance from the server.
 
 GET parameters:
 
-* `isp`: if set, fetches ISP info from ipinfo.io
+* `isp`: if set, fetches ISP info from ipinfo.io and any enabled fallback
 * `distance`: if set, calculates distance from server. You can specify `km` or `mi` for the format.
 
 The response is a JSON object containing:
 
 * `processedString`: string that can be displayed to the user
-* `rawIspInfo`: data about the client from ipinfo.io or the offline database, or an empty string when unavailable
+* `rawIspInfo`: data about the client from ipinfo.io, the offline database, or the enabled fallback, or an empty string when unavailable
 
 Without `isp`, `processedString` contains the client's IP address and `rawIspInfo` is an empty string.
 

@@ -46,6 +46,7 @@ services:
       #HIDE_PROXY_IP: "10.0.0.1"
       #DISABLE_IPINFO: "false"
       #IPINFO_APIKEY: "your api key"
+      #IPWHOIS_FALLBACK: "true"
       #DISTANCE: "km"
       #WEBPORT: 8080
     ports:
@@ -83,6 +84,7 @@ Here's a list of additional environment variables available in this mode:
 * __`HIDE_PROXY_IP`__: A single reverse proxy IPv4 or IPv6 address to suppress from [`getIP.php`](doc.md#getipphp) responses when it is resolved as the client IP. Set this on the container serving the endpoint. Unset by default.
 * __`DISABLE_IPINFO`__: If set to `true`, ISP info and distance will not be fetched from either [ipinfo.io](https://ipinfo.io) or the offline database. Default: value: `false`
 * __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement)
+* __`IPWHOIS_FALLBACK`__: Set to `true` to opt in to an [ipwho.is](https://ipwho.is) lookup before the offline database when the ipinfo.io API fails. This sends the client's public IP address to ipwho.is. Disabled by default; see [provider fallback](doc.md#ipinfoio).
 * __`DISTANCE`__: When `DISABLE_IPINFO` is set to false, this specifies how the distance from the server is measured. Can be either `km` for kilometers, `mi` for miles, or an empty string to disable distance measurement. Requires an [ipinfo.io](https://ipinfo.io) API key. Default value: `km`
 * __`WEBPORT`__: Allows choosing a custom port for the included web server. Must be an integer from 1 through 65535. Default value: `8080`. Note that you will have to expose it through docker with the -p argument. This is not the port where the service is exposed outside docker!
 
@@ -117,7 +119,8 @@ The backend web root contains the backend files and supporting data/provider fil
 Here's a list of additional environment variables available in this mode:
 
 * __`HIDE_PROXY_IP`__: See [Standalone mode](#standalone-mode).
-* __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement). If no API key is provided, the offline database will be used instead.
+* __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement). Without a key, the offline database is used unless the optional fallback is enabled.
+* __`IPWHOIS_FALLBACK`__: See [Standalone mode](#standalone-mode).
 
 #### Example Backend mode
 
