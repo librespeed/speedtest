@@ -94,9 +94,18 @@ test("ignores an IP response that arrives after abort", async ({ page }) => {
   });
   await startWorker(page);
   await requestReceived;
+  await page.evaluate(() => {
+    window.workerErrors = [];
+    window.worker.addEventListener("error", (event) => {
+      window.workerErrors.push(event.message);
+    });
+  });
   await page.evaluate(() => window.worker.postMessage("abort"));
   await expect.poll(async () => (await status(page)).testState).toBe(5);
+  const ipResponse = page.waitForResponse("**/backend/getIP.php?*");
   release();
+  await ipResponse;
   await page.waitForTimeout(200);
   expect(await status(page)).toMatchObject({ testState: 5, clientIp: "", rawIspInfo: "", location: null });
+  expect(await page.evaluate(() => window.workerErrors)).toEqual([]);
 });
