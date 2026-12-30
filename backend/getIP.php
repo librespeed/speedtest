@@ -1721,15 +1721,7 @@ function mergeEarlierProviderLocation($providerLocation, $earlierLocation)
     }
 
     if ($earlierScore > $providerScore && $earlierHasPlace) {
-        $merged = $earlierLocation;
-        $merged = supplementLocationCountry($merged, $providerLocation);
-        foreach (['city', 'region', 'latitude', 'longitude', 'lat', 'lon'] as $key) {
-            if (!array_key_exists($key, $merged) && array_key_exists($key, $providerLocation)) {
-                $merged[$key] = $providerLocation[$key];
-            }
-        }
-        $merged['approximate'] = true;
-        return $merged;
+        return mergeEarlierProviderLocation($earlierLocation, $providerLocation);
     }
 
     if ($providerHasPlace && $earlierHasPlace) {
@@ -2117,10 +2109,7 @@ $packIp = function ($address) {
     return $packed;
 };
 if (is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
-    ($packIp($ip) === $packIp($proxyIp) ||
-     (isset($_SERVER['HTTP_X_FORWARDED_FOR']) &&
-      in_array($proxyIp, array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])), true)) ||
-     (isset($_SERVER['HTTP_X_REAL_IP']) && trim($_SERVER['HTTP_X_REAL_IP']) === $proxyIp))) {
+    $packIp($ip) === $packIp($proxyIp)) {
     echo formatResponse_simple('');
 } elseif (isset($_GET['isp'])) {
     if (isIpInfoDisabled()) {

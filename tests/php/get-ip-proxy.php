@@ -12,7 +12,7 @@ $cases = [
     ['direct LAN ISP request', '10.0.0.1', ['REMOTE_ADDR' => '192.168.1.2'], true, '192.168.1.2 - private IPv4 access'],
     ['public client', '10.0.0.1', ['REMOTE_ADDR' => '203.0.113.2'], false, '203.0.113.2'],
     ['forwarded client', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_FOR' => '203.0.113.2'], false, '203.0.113.2'],
-    ['forwarded proxy', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_FORWARDED_FOR' => '10.0.0.1, 10.0.0.2'], false, ''],
+    ['forwarded proxy', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_FORWARDED_FOR' => '10.0.0.1, 10.0.0.2'], false, '10.0.0.2'],
     ['real IP proxy', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_REAL_IP' => '10.0.0.1'], false, ''],
     ['mapped IPv4 proxy', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_REAL_IP' => '::ffff:10.0.0.1'], false, ''],
     ['equivalent IPv6 proxy', 'fd00::1', ['REMOTE_ADDR' => 'FD00:0:0:0:0:0:0:1'], false, ''],
