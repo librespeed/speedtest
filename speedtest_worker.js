@@ -314,7 +314,7 @@ function getIp(done) {
 		try {
 			const data = JSON.parse(xhr.responseText);
 			clientIp = data.processedString;
-			ispInfo = typeof data.rawIspInfo === "undefined" ? "" : data.rawIspInfo;
+			ispInfo = data.rawIspInfo === null || typeof data.rawIspInfo === "undefined" ? "" : data.rawIspInfo;
 			ipLocation = data.location && typeof data.location === "object" && !Array.isArray(data.location) ? data.location : null;
 		} catch (e) {
 			clientIp = xhr.responseText;

@@ -53,6 +53,12 @@ test("handles responses without location or structured metadata in fresh workers
   await startWorker(page);
   await expect.poll(async () => (await status(page)).clientIp).toBe("192.0.2.6");
   expect(await status(page)).toMatchObject({ rawIspInfo: "", location: null });
+
+  await page.evaluate(() => window.worker.terminate());
+  response = { processedString: "192.0.2.7", rawIspInfo: null };
+  await startWorker(page);
+  await expect.poll(async () => (await status(page)).clientIp).toBe("192.0.2.7");
+  expect(await status(page)).toMatchObject({ rawIspInfo: "", location: null });
 });
 
 test("clears status on abort without changing the existing telemetry payload", async ({ page }) => {
