@@ -119,7 +119,8 @@ function redactTelemetryLog($log)
         }
 
         $redacted .= $redactedPayload . $suffix;
-        $cursor = $jsonEnd + 1 + strlen($suffix);
+        $cursor = $length;
+        break;
     }
     $redacted .= substr($log, $cursor);
     return redactTelemetryText($redacted);
