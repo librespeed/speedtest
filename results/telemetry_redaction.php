@@ -62,7 +62,7 @@ function findTelemetryLogJsonEnd($log, $start)
 
 function getTelemetryLogEntrySuffix($log, $offset)
 {
-    if (preg_match('/\A(,\s*took\s*[0-9]+ms[^\r\n]*)/', substr($log, $offset), $matches) === 1) {
+    if (preg_match('/\A(,[ \t]*took[ \t]*[0-9]+ms[ \t]*)(?=\r?\n|\z)/', substr($log, $offset), $matches) === 1) {
         return $matches[1];
     }
     return null;
@@ -93,24 +93,19 @@ function redactTelemetryLog($log)
 
         $jsonEnd = findTelemetryLogJsonEnd($log, $jsonStart);
         if ($jsonEnd === null) {
-            $lineEnd = strpos($log, "\n", $jsonStart);
-            $lineEnd = $lineEnd === false ? $length : $lineEnd;
-            $remaining = substr($log, $jsonStart, $lineEnd - $jsonStart);
-            $suffix = null;
-            if (preg_match('/,\s*took\s*[0-9]+ms[^\r\n]*$/', $remaining, $matches) === 1) {
-                $suffix = $matches[0];
-            }
-            $redacted .= $safePayload . ($suffix !== null ? $suffix : '');
-            $cursor = $lineEnd < $length ? $lineEnd + 1 : $length;
-            if ($cursor < $length) {
-                continue;
-            }
+            $redacted .= $safePayload;
+            $cursor = $length;
             break;
         }
 
         $payload = substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
         $decoded = json_decode($payload, true);
-        $redactedPayload = is_array($decoded) && !preg_match('/^\s*\[/', $payload)
+        if (json_last_error() !== JSON_ERROR_NONE || !in_array($payload[0], ['{', '['], true)) {
+            $redacted .= $safePayload;
+            $cursor = $length;
+            break;
+        }
+        $redactedPayload = is_array($decoded) && $payload[0] === '{'
             ? redactTelemetryIspInfo($payload)
             : $safePayload;
         if (!is_string($redactedPayload)) {
@@ -119,16 +114,7 @@ function redactTelemetryLog($log)
         $suffix = getTelemetryLogEntrySuffix($log, $jsonEnd + 1);
         if ($suffix === null) {
             $redacted .= $redactedPayload;
-            $next = substr($log, $jsonEnd + 1);
-            if (substr(ltrim($next), 0, 1) === ',') {
-                $lineEnd = strpos($log, "\n", $jsonEnd + 1);
-                $cursor = $lineEnd === false ? $length : $lineEnd + 1;
-            } else {
-                $cursor = $jsonEnd + 1;
-            }
-            if ($cursor < $length) {
-                continue;
-            }
+            $cursor = $length;
             break;
         }
 
