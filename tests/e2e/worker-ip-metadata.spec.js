@@ -1,0 +1,102 @@
+const { test, expect } = require("@playwright/test");
+
+async function startWorker(page, settings = {}) {
+  await page.evaluate((settings) => {
+    window.worker = new Worker("/speedtest_worker.js");
+    window.workerStatus = () => new Promise((resolve) => {
+      window.worker.onmessage = (event) => resolve(JSON.parse(event.data));
+      window.worker.postMessage("status");
+    });
+    window.worker.postMessage("start " + JSON.stringify({
+      test_order: "I____",
+      ...settings
+    }));
+  }, settings);
+}
+
+async function status(page) {
+  return page.evaluate(() => window.workerStatus());
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("http://127.0.0.1:18184/");
+});
+
+test("reports the endpoint's ISP data and optional location", async ({ page }) => {
+  const rawIspInfo = { org: "Example Networks", country: "US" };
+  const location = { city: "Example", approximate: true };
+  await page.route("**/backend/getIP.php?*", (route) =>
+    route.fulfill({ json: { processedString: "192.0.2.1", rawIspInfo, location } })
+  );
+  await startWorker(page);
+  await expect.poll(async () => (await status(page)).clientIp).toBe("192.0.2.1");
+  expect(await status(page)).toMatchObject({ rawIspInfo, location });
+});
+
+test("handles responses without location or structured metadata in fresh workers", async ({ page }) => {
+  let response = { processedString: "192.0.2.2", rawIspInfo: { org: "Example" } };
+  await page.route("**/backend/getIP.php?*", (route) =>
+    route.fulfill({ body: typeof response === "string" ? response : JSON.stringify(response) })
+  );
+  await startWorker(page);
+  await expect.poll(async () => (await status(page)).clientIp).toBe("192.0.2.2");
+  expect(await status(page)).toMatchObject({ rawIspInfo: { org: "Example" }, location: null });
+
+  await page.evaluate(() => window.worker.terminate());
+  response = "192.0.2.3";
+  await startWorker(page);
+  await expect.poll(async () => (await status(page)).clientIp).toBe("192.0.2.3");
+  expect(await status(page)).toMatchObject({ rawIspInfo: "", location: null });
+
+  await page.evaluate(() => window.worker.terminate());
+  response = { processedString: "192.0.2.6", location: "invalid" };
+  await startWorker(page);
+  await expect.poll(async () => (await status(page)).clientIp).toBe("192.0.2.6");
+  expect(await status(page)).toMatchObject({ rawIspInfo: "", location: null });
+});
+
+test("clears status on abort without changing the existing telemetry payload", async ({ page }) => {
+  const rawIspInfo = { org: "Example Networks" };
+  let releaseTelemetry;
+  const telemetryReleased = new Promise((resolve) => { releaseTelemetry = resolve; });
+  await page.route("**/backend/getIP.php?*", (route) =>
+    route.fulfill({ json: { processedString: "192.0.2.4", rawIspInfo, location: { city: "Example" } } })
+  );
+  await page.route("**/results/telemetry.php?*", async (route) => {
+    await telemetryReleased;
+    await route.fulfill({ body: "id 1" });
+  });
+  await startWorker(page, { telemetry_level: "full" });
+  await expect.poll(async () => (await status(page)).clientIp).toBe("192.0.2.4");
+  const telemetry = page.waitForRequest("**/results/telemetry.php?*");
+  await page.evaluate(() => window.worker.postMessage("abort"));
+  const request = await telemetry;
+  expect(request.postData()).toContain(JSON.stringify(rawIspInfo));
+  expect(await status(page)).toMatchObject({ abortPending: true, clientIp: "", rawIspInfo: "", location: null });
+  releaseTelemetry();
+  await expect.poll(async () => (await status(page)).testState).toBe(5);
+  expect(await status(page)).toMatchObject({ clientIp: "", rawIspInfo: "", location: null });
+});
+
+test("ignores an IP response that arrives after abort", async ({ page }) => {
+  let release;
+  let received;
+  const requestReceived = new Promise((resolve) => { received = resolve; });
+  const responseReleased = new Promise((resolve) => { release = resolve; });
+  await page.route("**/backend/getIP.php?*", async (route) => {
+    received();
+    await responseReleased;
+    await route.fulfill({ json: {
+      processedString: "192.0.2.5",
+      rawIspInfo: { org: "Example" },
+      location: { city: "Example" }
+    } });
+  });
+  await startWorker(page);
+  await requestReceived;
+  await page.evaluate(() => window.worker.postMessage("abort"));
+  await expect.poll(async () => (await status(page)).testState).toBe(5);
+  release();
+  await page.waitForTimeout(200);
+  expect(await status(page)).toMatchObject({ testState: 5, clientIp: "", rawIspInfo: "", location: null });
+});

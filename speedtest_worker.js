@@ -12,6 +12,7 @@ let ulStatus = ""; // upload speed in megabit/s with 2 decimal digits
 let pingStatus = ""; // ping in milliseconds with 2 decimal digits
 let jitterStatus = ""; // jitter in milliseconds with 2 decimal digits
 let clientIp = ""; // client's IP address as reported by getIP.php
+let ipLocation = null; // optional IP-derived location metadata
 let dlProgress = 0; //progress of download test 0-1
 let ulProgress = 0; //progress of upload test 0-1
 let pingProgress = 0; //progress of ping+jitter test 0-1
@@ -83,7 +84,7 @@ function url_sep(url) {
 /*
 	listener for commands from main thread to this worker.
 	commands:
-	-status: returns the current status as a JSON string containing testState, dlStatus, ulStatus, pingStatus, clientIp, jitterStatus, dlProgress, ulProgress, pingProgress
+	-status: returns the current status as a JSON string containing testState, dlStatus, ulStatus, pingStatus, clientIp, rawIspInfo, location, jitterStatus, dlProgress, ulProgress, pingProgress
 	-abort: aborts the current test
 	-start: starts the test. optionally, settings can be passed as JSON.
 		example: start {"time_ul_max":"10", "time_dl_max":"10", "count_ping":"50"}
@@ -99,6 +100,8 @@ this.addEventListener("message", function(e) {
 				ulStatus: ulStatus,
 				pingStatus: pingStatus,
 				clientIp: clientIp,
+				rawIspInfo: testState === 5 || abortPending ? "" : ispInfo,
+				location: ipLocation,
 				jitterStatus: jitterStatus,
 				dlProgress: dlProgress,
 				ulProgress: ulProgress,
@@ -259,6 +262,7 @@ this.addEventListener("message", function(e) {
 		pingStatus = "";
 		jitterStatus = "";
         clientIp = "";
+		ipLocation = null;
 		dlProgress = 0;
 		ulProgress = 0;
 		pingProgress = 0;
@@ -305,14 +309,17 @@ function getIp(done) {
 	let startT = new Date().getTime();
 	xhr = new XMLHttpRequest();
 	xhr.onload = function() {
+		if (testState === 5 || abortPending) return;
 		tlog("IP: " + xhr.responseText + ", took " + (new Date().getTime() - startT) + "ms");
 		try {
 			const data = JSON.parse(xhr.responseText);
 			clientIp = data.processedString;
-			ispInfo = data.rawIspInfo;
+			ispInfo = typeof data.rawIspInfo === "undefined" ? "" : data.rawIspInfo;
+			ipLocation = data.location && typeof data.location === "object" && !Array.isArray(data.location) ? data.location : null;
 		} catch (e) {
 			clientIp = xhr.responseText;
 			ispInfo = "";
+			ipLocation = null;
 		}
 		done();
 	};

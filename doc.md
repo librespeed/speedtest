@@ -378,6 +378,8 @@ The `onupdate` event handler will be called periodically by the test with data c
 * __clientIp__: either
   * Empty string (not fetched yet or failed)
   * The client's IP address as a string (with ISP info if enabled)
+* __rawIspInfo__: the ISP data returned by the IP endpoint, or an empty string when unavailable or aborted.
+* __location__: optional location object returned by the IP endpoint, or `null` when unavailable or aborted. The bundled backend does not currently return this field.
 * __jitterStatus__: either
   * Empty string (not started or aborted)
   * Estimated jitter in milliseconds as a number with 2 decimals (lower = stable connection)
@@ -622,6 +624,8 @@ You can think of this as a finite state machine. These are the states (use getSt
         - `pingProgress`: progress of the ping/jitter test as a float 0-1
         - `testState`: state of the test (-1=not started, 0=starting, 1=download test, 2=ping+jitter test, 3=upload test, 4=finished, 5=aborted)
         - `clientIp`: IP address of the client performing the test (and optionally ISP and distance)
+        - `rawIspInfo`: ISP data returned by the IP endpoint, or an empty string when unavailable or aborted
+        - `location`: optional location object returned by the IP endpoint, or `null` when unavailable or aborted
     At the end of the test, the `onend` function will be called, with a boolean specifying whether the test was aborted or if it ended normally.
     The test can be aborted at any time with `abort()`.
     At the end of the test, it will move to state 4
