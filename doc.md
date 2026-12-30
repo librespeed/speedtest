@@ -94,8 +94,9 @@ Optionally set the PHP process environment variable `IPWHOIS_FALLBACK=true` to t
 [ipwho.is](https://ipwho.is) after an unsuccessful ipinfo.io API lookup and before
 the offline database. This sends the client's public IP address to ipwho.is;
 review its privacy policy before enabling it. The fallback is disabled by default,
-is skipped when `DISABLE_IPINFO=true`, and does not provide distance. Only the ISP
-name and country code are returned, not the provider's full location payload.
+is skipped when `DISABLE_IPINFO=true`, and does not provide distance. Its
+`rawIspInfo` contains only the ISP name, source, and country code when available,
+not the provider's full location payload.
 If the provider fails, the offline database and then the IP-only response are used.
 The fallback requires the PHP cURL extension built with asynchronous DNS; otherwise
 it is skipped and an error is logged. Its total request timeout is 1.5 seconds.
@@ -788,7 +789,7 @@ GET parameters:
 The response is a JSON object containing:
 
 * `processedString`: string that can be displayed to the user
-* `rawIspInfo`: data about the client from ipinfo.io, the offline database, or the enabled fallback, or an empty string when unavailable
+* `rawIspInfo`: data about the client from ipinfo.io or the offline database, or an empty string when unavailable
 
 Without `isp`, `processedString` contains the client's IP address and `rawIspInfo` is an empty string.
 
