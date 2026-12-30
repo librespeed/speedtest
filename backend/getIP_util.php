@@ -47,7 +47,7 @@ function getClientIp()
     if (!empty($_SERVER['HTTP_CF_CONNECTING_IPV6'])) {
         $ip = normalizeCandidateIp($_SERVER['HTTP_CF_CONNECTING_IPV6'], FILTER_FLAG_IPV6);
         if ($ip !== false) {
-            return $ip;
+            return preg_replace('/^::ffff:/', '', $ip);
         }
     }
     // Other forwarding / proxy headers — accept any valid IP.
@@ -55,14 +55,14 @@ function getClientIp()
         if (!empty($_SERVER[$header])) {
             $ip = normalizeCandidateIp($_SERVER[$header]);
             if ($ip !== false) {
-                return $ip;
+                return preg_replace('/^::ffff:/', '', $ip);
             }
         }
     }
     // Fallback: REMOTE_ADDR is set by the web server and is always a single IP.
     $ip = normalizeCandidateIp($_SERVER['REMOTE_ADDR'] ?? '');
     if ($ip !== false) {
-        return $ip;
+        return preg_replace('/^::ffff:/', '', $ip);
     }
     return $_SERVER['REMOTE_ADDR'] ?? '';
 }
