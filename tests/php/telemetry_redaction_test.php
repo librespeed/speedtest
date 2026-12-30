@@ -2,6 +2,7 @@
 
 // Run with: php tests/php/telemetry_redaction_test.php
 require_once dirname(__DIR__, 2) . '/results/telemetry_redaction.php';
+require_once dirname(__DIR__, 2) . '/results/isp.php';
 
 $masterPayload = json_encode([
     'processedString' => '203.0.113.1 - Example Networks, US (120 mi)',
@@ -41,6 +42,39 @@ if ($decoded !== [
     exit(1);
 }
 
+$asnNamePayload = json_encode([
+    'processedString' => '203.0.113.1 - Example Networks',
+    'rawIspInfo' => ['asn_name' => 'Example Networks'],
+]);
+$decoded = json_decode(redactTelemetryIspInfo($asnNamePayload), true);
+if ($decoded['processedString'] !== '0.0.0.0 - Example Networks' ||
+    formatResultIsp(redactTelemetryIspInfo($asnNamePayload)) !== 'Example Networks') {
+    fwrite(STDERR, "ASN name was not preserved\n");
+    exit(1);
+}
+
+foreach ([
+    'localhost IPv6 access',
+    'link-local IPv6 access',
+    'ULA IPv6 access',
+    'localhost IPv4 access',
+    'private IPv4 access',
+    'link-local IPv4 access',
+] as $label) {
+    $payload = json_encode(['processedString' => "192.168.1.1 - $label", 'rawIspInfo' => '']);
+    $decoded = json_decode(redactTelemetryIspInfo($payload), true);
+    if ($decoded['processedString'] !== "0.0.0.0 - $label" ||
+        formatResultIsp(redactTelemetryIspInfo($payload)) !== $label) {
+        fwrite(STDERR, "Local connection label was not preserved: $label\n");
+        exit(1);
+    }
+}
+$payload = json_encode(['processedString' => '192.168.1.1 - Secret City', 'rawIspInfo' => '']);
+if (strpos(redactTelemetryIspInfo($payload), 'Secret City') !== false) {
+    fwrite(STDERR, "Arbitrary processed string was preserved\n");
+    exit(1);
+}
+
 foreach (['', '{"processedString":', '{"city":"Secret City"}', null, ['city' => 'Secret City']] as $payload) {
     if (redactTelemetryIspInfo($payload) !== getSafeTelemetryIspInfoPayload()) {
         fwrite(STDERR, "Malformed ISP payload did not fail closed\n");
@@ -58,6 +92,8 @@ $unsafeLogs = [
     "1731234567901: IP: {\"rawIspInfo\":{}}, took 1ms\n"
         . "{\"location\":{\"city\":\"Secret City\",\"latitude\":39.7684}}, took 2ms\n",
     "1731234567901: IP: {\"rawIspInfo\":{}}, took 1ms\n"
+        . "1731234567902: {\"location\":{\"city\":\"Secret City\",\"latitude\":39.7684}}, took 2ms\n",
+    "1731234567901: IP: 203.0.113.1, took 1ms\n"
         . "1731234567902: {\"location\":{\"city\":\"Secret City\",\"latitude\":39.7684}}, took 2ms\n",
 ];
 
@@ -92,6 +128,16 @@ if (strpos($redacted, 'Secret City') !== false ||
     strpos($redacted, 'Example Networks') === false ||
     strpos($redacted, 'Download test started') !== false) {
     fwrite(STDERR, "Multiline telemetry was not redacted or preserved correctly\n");
+    exit(1);
+}
+
+$logWithJsonWhitespace = "1731234567901: IP: $asnNamePayload\n , took 42ms\n"
+    . "1731234567902: Download test started\n";
+$redacted = redactTelemetryLog($logWithJsonWhitespace);
+if (strpos($redacted, "Example Networks") === false ||
+    substr($redacted, -strlen("\n , took 42ms")) !== "\n , took 42ms" ||
+    strpos($redacted, 'Download test started') !== false) {
+    fwrite(STDERR, "Trailing JSON whitespace or timing was not preserved safely\n");
     exit(1);
 }
 

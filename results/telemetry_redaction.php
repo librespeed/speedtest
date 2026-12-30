@@ -65,7 +65,7 @@ function findTelemetryLogJsonEnd($log, $start)
 
 function getTelemetryLogEntrySuffix($log, $offset)
 {
-    if (preg_match('/\A(,[ \t]*took[ \t]*[0-9]+ms[ \t]*)(?=\r?\n|\z)/', substr($log, $offset), $matches) === 1) {
+    if (preg_match('/\G([ \t\r\n]*,[ \t]*took[ \t]*[0-9]+ms[ \t]*)(?=\r?\n|\z)/', $log, $matches, 0, $offset) === 1) {
         return $matches[1];
     }
     return null;
@@ -192,7 +192,7 @@ function redactTelemetryIspInfo($ispinfo)
         $raw = $decoded['rawIspInfo'];
         foreach (
             ['org', 'organization', 'isp', 'as_name', 'network_name', 'organization_name',
-             'autonomous_system_organization', 'autonomous_system_number'] as $key
+             'autonomous_system_organization', 'asn_name'] as $key
         ) {
             if (isset($raw[$key]) && is_string($raw[$key])) {
                 $ispName = trim(preg_replace('/^AS\d+\s*/i', '', $raw[$key]));
@@ -201,6 +201,22 @@ function redactTelemetryIspInfo($ispinfo)
         }
         if ($ispName === '' && isset($raw['asn']['name']) && is_string($raw['asn']['name'])) {
             $ispName = trim($raw['asn']['name']);
+        }
+    }
+    if ($ispName === '' && isset($decoded['processedString']) && is_string($decoded['processedString'])) {
+        foreach ([
+            'localhost IPv6 access',
+            'link-local IPv6 access',
+            'ULA IPv6 access',
+            'localhost IPv4 access',
+            'private IPv4 access',
+            'link-local IPv4 access',
+        ] as $label) {
+            $suffix = ' - ' . $label;
+            if (substr($decoded['processedString'], -strlen($suffix)) === $suffix) {
+                $ispName = $label;
+                break;
+            }
         }
     }
     $redactedRaw = is_array($decoded['rawIspInfo'] ?? null)
