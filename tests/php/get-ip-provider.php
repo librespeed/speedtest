@@ -12,6 +12,17 @@ foreach ($files as $file) {
         throw new RuntimeException('Could not copy ' . $file);
     }
 }
+$providerFile = $directory . '/getIP_provider.php';
+$providerSource = file_get_contents($providerFile);
+$providerSource = str_replace(
+    "\$json = fetchProviderResponse('https://ipwho.is/' . rawurlencode(\$ip));",
+    "\$json = fixtureProviderResponse('https://ipwho.is/' . rawurlencode(\$ip));",
+    $providerSource,
+    $replacements
+);
+if ($replacements !== 1 || file_put_contents($providerFile, $providerSource) === false) {
+    throw new RuntimeException('Could not prepare provider fixture');
+}
 file_put_contents($directory . '/getIP_ipInfo_apikey.php', "<?php\n\$IPINFO_APIKEY = getenv('TEST_NO_KEY') ? '' : 'fixture-token';\n");
 file_put_contents($directory . '/geoip2.phar', <<<'PHP'
 <?php
@@ -30,24 +41,10 @@ class FixtureHttps {
     private $content;
     private $position = 0;
     public function stream_open($path, $mode, $options, &$openedPath) {
-        $provider = strpos($path, 'https://ipinfo.io/') === 0 ? 'ipinfo' : 'ipwhois';
-        if ($provider === 'ipwhois') {
-            $context = stream_context_get_options($this->context);
-            if (($context['http']['timeout'] ?? null) !== 1.5 ||
-                ($context['http']['follow_location'] ?? null) !== 0 ||
-                ($context['ssl']['verify_peer'] ?? null) !== true ||
-                ($context['ssl']['verify_peer_name'] ?? null) !== true) {
-                throw new RuntimeException('Unsafe provider transport settings');
-            }
-            $expectedIp = getenv('TEST_PROVIDER_IP');
-            if ($expectedIp !== '' && $path !== 'https://ipwho.is/' . rawurlencode($expectedIp)) {
-                throw new RuntimeException('Unexpected provider IP: ' . $path);
-            }
-        }
-        file_put_contents(getenv('TEST_LOG'), $provider . "\n", FILE_APPEND);
+        file_put_contents(getenv('TEST_LOG'), "ipinfo\n", FILE_APPEND);
         $responses = json_decode(getenv('TEST_RESPONSES'), true);
-        if (!isset($responses[$provider])) return false;
-        $this->content = $responses[$provider];
+        if (!isset($responses['ipinfo'])) return false;
+        $this->content = $responses['ipinfo'];
         return true;
     }
     public function stream_read($count) {
@@ -57,6 +54,15 @@ class FixtureHttps {
     }
     public function stream_eof() { return $this->position >= strlen($this->content); }
     public function stream_stat() { return []; }
+}
+function fixtureProviderResponse($path) {
+    $expectedIp = getenv('TEST_PROVIDER_IP');
+    if ($expectedIp !== '' && $path !== 'https://ipwho.is/' . rawurlencode($expectedIp)) {
+        throw new RuntimeException('Unexpected provider IP: ' . $path);
+    }
+    file_put_contents(getenv('TEST_LOG'), "ipwhois\n", FILE_APPEND);
+    $responses = json_decode(getenv('TEST_RESPONSES'), true);
+    return $responses['ipwhois'] ?? null;
 }
 stream_wrapper_unregister('https');
 stream_wrapper_register('https', 'FixtureHttps');
@@ -103,6 +109,7 @@ $cases = [
     ['private IP', ['enabled' => 'true', 'ip' => '10.0.0.1'], ['processedString' => '10.0.0.1 - private IPv4 access', 'rawIspInfo' => ''], []],
     ['CGNAT not sent to fallback', ['enabled' => 'true', 'ip' => '100.64.0.1'], ['processedString' => '100.64.0.1', 'rawIspInfo' => ''], ['ipinfo']],
     ['reserved not sent to fallback', ['enabled' => 'true', 'ip' => '203.0.113.1'], ['processedString' => '203.0.113.1', 'rawIspInfo' => ''], ['ipinfo']],
+    ['6to4 relay not sent to fallback', ['enabled' => 'true', 'ip' => '192.88.99.2'], ['processedString' => '192.88.99.2', 'rawIspInfo' => ''], ['ipinfo']],
     ['IPv6 public fallback', ['enabled' => 'true', 'ip' => '2606:4700:4700::1111',
         'responses' => ['ipwhois' => '{"success":true,"ip":"2606:4700:4700::1111","connection":{"org":"IPv6 ISP"}}']],
         ['processedString' => '2606:4700:4700::1111 - IPv6 ISP', 'rawIspInfo' => ['org' => 'IPv6 ISP', 'source' => 'ipwhois']], ['ipinfo', 'ipwhois']],

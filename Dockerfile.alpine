@@ -6,6 +6,7 @@ RUN apk add --quiet --no-cache \
     php \
     php-apache2 \
     php-ctype \
+    php-curl \
     php-phar \
     php-gd \
     php-openssl \

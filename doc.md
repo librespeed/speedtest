@@ -97,6 +97,8 @@ review its privacy policy before enabling it. The fallback is disabled by defaul
 is skipped when `DISABLE_IPINFO=true`, and does not provide distance. Only the ISP
 name and country code are returned, not the provider's full location payload.
 If the provider fails, the offline database and then the IP-only response are used.
+The fallback requires the PHP cURL extension built with asynchronous DNS; otherwise
+it is skipped and an error is logged. Its total request timeout is 1.5 seconds.
 
 #### Telemetry and results sharing
 

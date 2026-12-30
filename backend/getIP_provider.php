@@ -20,7 +20,7 @@ function isProviderPublicIp($ip){
     $reserved = strlen($packed) === 4 ? [
         ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
         ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
-        ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16],
+        ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
         ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24],
         ['224.0.0.0', 4], ['240.0.0.0', 4],
     ] : [
@@ -42,16 +42,43 @@ function isProviderPublicIp($ip){
     return true;
 }
 
+function fetchProviderResponse($url){
+    if (!function_exists('curl_init') || !(curl_version()['features'] & CURL_VERSION_ASYNCHDNS)) {
+        error_log('ipwho.is fallback requires PHP cURL with asynchronous DNS');
+        return null;
+    }
+    $curl = curl_init($url);
+    if ($curl === false) {
+        return null;
+    }
+    $body = '';
+    curl_setopt_array($curl, [
+        CURLOPT_TIMEOUT_MS => 1500,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_WRITEFUNCTION => function ($curl, $chunk) use (&$body) {
+            if (strlen($body) + strlen($chunk) > 65536) {
+                return 0;
+            }
+            $body .= $chunk;
+            return strlen($chunk);
+        },
+    ]);
+    $success = curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    unset($curl);
+    return $success === true && $status >= 200 && $status < 300 ? $body : null;
+}
+
 function getIspInfo_ipwhois($ip){
     $ip = normalizeProviderIp($ip);
     if (!isProviderPublicIp($ip)) {
         return null;
     }
-    $context = stream_context_create([
-        'http' => ['timeout' => 1.5, 'follow_location' => 0],
-        'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
-    ]);
-    $json = @file_get_contents('https://ipwho.is/' . rawurlencode($ip), false, $context, 0, 65537);
+    $json = fetchProviderResponse('https://ipwho.is/' . rawurlencode($ip));
     if (!is_string($json) || strlen($json) > 65536) {
         return null;
     }
