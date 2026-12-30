@@ -24,7 +24,8 @@ function getLocalOrPrivateIpInfo($ip){
         return 'link-local IPv6 access';
     }
     // fc00::/7 Unique Local IPv6 Unicast Addresses
-    if (preg_match('/^(fc|fd)([0-9a-f]{0,4}:){1,7}[0-9a-f]{1,4}$/i', $ip) === 1) {
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false &&
+        preg_match('/^f[cd][0-9a-f]{2}:/i', $ip) === 1) {
         return 'ULA IPv6 access';
     }
     // anything within the 127/8 range is localhost ipv4, the ip must start with 127.0

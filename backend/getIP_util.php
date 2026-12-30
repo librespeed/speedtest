@@ -5,7 +5,8 @@
  *
  * Trims whitespace, takes the first comma-separated token (for XFF-like
  * headers that may contain a chain of addresses), and validates the result
- * with filter_var().
+ * with filter_var(). Canonicalizes IPv6 and converts IPv4-mapped IPv6
+ * addresses to IPv4 after applying the validation flags.
  *
  * @param string $raw       Raw header value.
  * @param int    $extraFlags Additional FILTER_FLAG_* flags (e.g. FILTER_FLAG_IPV6).
@@ -22,7 +23,19 @@ function normalizeCandidateIp($raw, $extraFlags = 0)
     if ($ip === '') {
         return false;
     }
-    return filter_var($ip, FILTER_VALIDATE_IP, $extraFlags);
+    $validated = filter_var($ip, FILTER_VALIDATE_IP, $extraFlags);
+    if ($validated === false) {
+        return false;
+    }
+    $packed = inet_pton($validated);
+    if ($packed === false) {
+        return false;
+    }
+    if (strlen($packed) === 16 &&
+        substr($packed, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+        return inet_ntop(substr($packed, 12));
+    }
+    return inet_ntop($packed);
 }
 
 /**
@@ -34,7 +47,7 @@ function getClientIp()
     if (!empty($_SERVER['HTTP_CF_CONNECTING_IPV6'])) {
         $ip = normalizeCandidateIp($_SERVER['HTTP_CF_CONNECTING_IPV6'], FILTER_FLAG_IPV6);
         if ($ip !== false) {
-            return preg_replace('/^::ffff:/', '', $ip);
+            return $ip;
         }
     }
     // Other forwarding / proxy headers — accept any valid IP.
@@ -42,14 +55,14 @@ function getClientIp()
         if (!empty($_SERVER[$header])) {
             $ip = normalizeCandidateIp($_SERVER[$header]);
             if ($ip !== false) {
-                return preg_replace('/^::ffff:/', '', $ip);
+                return $ip;
             }
         }
     }
     // Fallback: REMOTE_ADDR is set by the web server and is always a single IP.
     $ip = normalizeCandidateIp($_SERVER['REMOTE_ADDR'] ?? '');
     if ($ip !== false) {
-        return preg_replace('/^::ffff:/', '', $ip);
+        return $ip;
     }
     return $_SERVER['REMOTE_ADDR'] ?? '';
 }
