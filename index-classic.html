@@ -195,8 +195,8 @@
 		function startStop() {
 			if (s.getState() == 3) {
 				//speed test is running, abort
+				s.onupdate = null;
 				s.abort();
-				data = null;
 				I("startStopBtn").className = "";
 				I("startStopBtn").setAttribute("aria-label", "Start");
 				I("server").disabled = false;
@@ -263,6 +263,7 @@
 		frame(); //start frame loop
 		//function to (re)initialize UI
 		function initUI() {
+			uiData = null;
 			drawMeter(I("dlMeter"), 0, meterBk, dlColor, 0);
 			drawMeter(I("ulMeter"), 0, meterBk, ulColor, 0);
 			I("dlText").textContent = "";

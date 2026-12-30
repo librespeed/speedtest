@@ -107,3 +107,49 @@ for (const ui of [
     }
   });
 }
+
+for (const completion of ["animation frame", "late worker status", "abort watchdog"]) {
+  test(`classic reset stays clear through ${completion}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const frames = [];
+      window.requestAnimationFrame = (callback) => frames.push(callback);
+      window.__runFrame = () => frames.shift()();
+      window.Worker = class {
+        constructor() { window.__worker = this; }
+        postMessage() {}
+        terminate() {}
+        emit(data) { this.onmessage({ data: JSON.stringify(data) }); }
+      };
+    });
+    await page.goto(baseURL + "/index-classic.html");
+    await expect(page.locator("#testWrapper")).toHaveClass(/visible/);
+    await page.locator("#startStopBtn").click();
+    await page.evaluate((data) => {
+      window.__worker.emit(data);
+      window.__runFrame();
+    }, { ...status, rawIspInfo: { org: "AS64500 Example Networks" } });
+    await expect(page.locator("#ipMetadata")).toContainText("ISP: Example Networks");
+
+    await page.locator("#startStopBtn").click();
+    if (completion === "late worker status") {
+      await page.evaluate((data) => window.__worker.emit(data), {
+        ...status, rawIspInfo: { org: "AS64500 Late Network" },
+      });
+    }
+    if (completion !== "abort watchdog") {
+      await page.evaluate(() => window.__runFrame());
+    } else {
+      await expect.poll(() => page.evaluate(() => s.getState())).toBe(4);
+    }
+    await expect(page.locator("#ip")).toBeEmpty();
+    await expect(page.locator("#ipMetadata")).toBeEmpty();
+    if (completion === "abort watchdog") {
+      await page.locator("#startStopBtn").click();
+      await page.evaluate((data) => {
+        window.__worker.emit(data);
+        window.__runFrame();
+      }, { ...status, rawIspInfo: { org: "AS64501 New Network" } });
+      await expect(page.locator("#ipMetadata")).toContainText("ISP: New Network");
+    }
+  });
+}
