@@ -851,12 +851,17 @@ function getIpInfoServerLoc($apiKey)
     if (is_string($serverLoc) && parseIpInfoLocationString($serverLoc) !== null) {
         return $serverLoc;
     }
+    if (isProviderCoolingDown('ipinfo-server-location')) {
+        return null;
+    }
     $json = ipInfoHttpGet(buildIpInfoServerUrl($apiKey));
     if (!is_string($json)) {
+        setProviderCooldown('ipinfo-server-location');
         return null;
     }
     $data = json_decode($json, true);
     if (!is_array($data)) {
+        setProviderCooldown('ipinfo-server-location');
         return null;
     }
     $serverLoc = $data['loc'] ?? null;
@@ -1070,7 +1075,9 @@ function readIpProviderCache()
 
 function providerCacheKey($ip)
 {
-    return hash('sha256', $ip);
+    $registry = loadIpProviderRegistry();
+    $fingerprint = is_array($registry) ? json_encode($registry) : '';
+    return hash('sha256', $ip . "\0" . $fingerprint);
 }
 
 function getPositiveProviderCache($ip)
@@ -1307,7 +1314,27 @@ function providerHttpGet($url, $timeoutSeconds)
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
     ]);
     $json = @file_get_contents($url, false, $context);
-    return is_string($json) ? $json : null;
+    if (!is_string($json)) {
+        return null;
+    }
+    $status = null;
+    $responseHeaders = function_exists('http_get_last_response_headers')
+        ? http_get_last_response_headers()
+        : null;
+    if (is_array($responseHeaders)) {
+        foreach ($responseHeaders as $header) {
+            if (preg_match('/^HTTP\/\S+\s+(\d{3})\b/', $header, $match) === 1) {
+                $status = (int) $match[1];
+            }
+        }
+    }
+    if (isset($GLOBALS['getIP_provider_http_status'])) {
+        $status = (int) $GLOBALS['getIP_provider_http_status'];
+    }
+    if ($status === 408 || $status === 429 || ($status !== null && $status >= 500)) {
+        return null;
+    }
+    return $json;
 }
 
 function providerString($value)
@@ -1493,8 +1520,9 @@ function normalizeProviderResult($providerId, $data, $ip)
             break;
 
         case 'dbip':
-            $isp = providerString($data['asn'] ?? null) ??
-                providerString($data['organization'] ?? null);
+            $organization = normalizeProviderIspName(providerString($data['organization'] ?? null));
+            $asn = normalizeProviderIspName(providerString($data['asn'] ?? null));
+            $isp = $organization ?? $asn;
             $city = providerString($data['city'] ?? null);
             $region = providerString($data['stateProv'] ?? null) ??
                 providerString($data['region'] ?? null);
@@ -1695,6 +1723,11 @@ function mergeEarlierProviderLocation($providerLocation, $earlierLocation)
     if ($earlierScore > $providerScore && $earlierHasPlace) {
         $merged = $earlierLocation;
         $merged = supplementLocationCountry($merged, $providerLocation);
+        foreach (['city', 'region', 'latitude', 'longitude', 'lat', 'lon'] as $key) {
+            if (!array_key_exists($key, $merged) && array_key_exists($key, $providerLocation)) {
+                $merged[$key] = $providerLocation[$key];
+            }
+        }
         $merged['approximate'] = true;
         return $merged;
     }
@@ -2084,7 +2117,10 @@ $packIp = function ($address) {
     return $packed;
 };
 if (is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
-    $packIp($ip) === $packIp($proxyIp)) {
+    ($packIp($ip) === $packIp($proxyIp) ||
+     (isset($_SERVER['HTTP_X_FORWARDED_FOR']) &&
+      in_array($proxyIp, array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])), true)) ||
+     (isset($_SERVER['HTTP_X_REAL_IP']) && trim($_SERVER['HTTP_X_REAL_IP']) === $proxyIp))) {
     echo formatResponse_simple('');
 } elseif (isset($_GET['isp'])) {
     if (isIpInfoDisabled()) {
@@ -2098,12 +2134,7 @@ if (is_string($proxyIp) && filter_var($proxyIp, FILTER_VALIDATE_IP) !== false &&
             if (!is_null($r)) {
                 echo $r;
             } else {
-                $r = getIspInfoProviderFallback($ip);
-                if (!is_null($r)) {
-                    echo $r;
-                } else {
-                    echo formatResponse_simple($ip);
-                }
+                echo formatResponse_simple($ip);
             }
         }
     }

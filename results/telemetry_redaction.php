@@ -24,6 +24,7 @@ function findTelemetryLogJsonEnd($log, $start)
 {
     $length = strlen($log);
     $depth = 0;
+    $arrayDepth = 0;
     $inString = false;
     $escaped = false;
     for ($position = $start; $position < $length; $position++) {
@@ -40,8 +41,15 @@ function findTelemetryLogJsonEnd($log, $start)
         }
         if ($character === '"') {
             $inString = true;
+        } elseif ($character === '[') {
+            $arrayDepth++;
         } elseif ($character === '{') {
             $depth++;
+        } elseif ($character === ']' && $arrayDepth > 0) {
+            $arrayDepth--;
+            if ($arrayDepth === 0 && $depth === 0) {
+                return $position;
+            }
         } elseif ($character === '}' && $depth > 0) {
             $depth--;
             if ($depth === 0) {
@@ -65,38 +73,59 @@ function redactTelemetryLog($log)
     if (!is_string($log)) {
         return $log;
     }
+
     $safePayload = getSafeTelemetryIspInfoPayload();
     $redacted = '';
     $cursor = 0;
     $length = strlen($log);
-    while (preg_match('/^[^\r\n]*:\s*IP:\s*/m', $log, $match, PREG_OFFSET_CAPTURE, $cursor) === 1) {
+    while (
+        preg_match(
+            '/^[^\r\n]*?[0-9]+:\s*IP:\s*/m',
+            $log,
+            $match,
+            PREG_OFFSET_CAPTURE,
+            $cursor
+        ) === 1
+    ) {
         $entryStart = $match[0][1];
         $jsonStart = $entryStart + strlen($match[0][0]);
         $redacted .= substr($log, $cursor, $jsonStart - $cursor);
+
         $jsonEnd = findTelemetryLogJsonEnd($log, $jsonStart);
         if ($jsonEnd === null) {
-            $lineEnd = strpos($log, "\n", $jsonStart);
-            $lineEnd = $lineEnd === false ? $length : $lineEnd;
-            $remaining = substr($log, $jsonStart, $lineEnd - $jsonStart);
+            $remaining = substr($log, $jsonStart);
+            $lineEnd = strpos($remaining, "\n");
+            $lineEnd = $lineEnd === false ? $length : $jsonStart + $lineEnd;
+            $restOfLine = substr($log, $jsonStart, $lineEnd - $jsonStart);
             $suffix = null;
-            if (preg_match('/,\s*took\s*[0-9]+ms[^\r\n]*$/', $remaining, $suffixMatch) === 1) {
+            if (preg_match('/,\s*took\s*[0-9]+ms[^\r\n]*$/', $restOfLine, $suffixMatch) === 1) {
                 $suffix = $suffixMatch[0];
             }
             $redacted .= $safePayload . ($suffix !== null ? $suffix : '');
-            $cursor = $suffix !== null ? $lineEnd : $lineEnd;
+            $cursor = $lineEnd < $length ? $lineEnd + 1 : $length;
             if ($cursor < $length) {
                 continue;
             }
             break;
         }
+
         $payload = substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
         $decoded = json_decode($payload, true);
         $redactedPayload = is_array($decoded)
             ? redactTelemetryIspInfo($payload)
             : $safePayload;
+        if (!is_string($redactedPayload)) {
+            $redactedPayload = $safePayload;
+        }
         $suffix = getTelemetryLogEntrySuffix($log, $jsonEnd + 1);
-        $redacted .= $redactedPayload . ($suffix !== null ? $suffix : '');
-        $cursor = $suffix !== null ? $jsonEnd + 1 + strlen($suffix) : $jsonEnd + 1;
+        if ($suffix === null) {
+            $redacted .= $redactedPayload;
+            $cursor = $jsonEnd + 1;
+            continue;
+        }
+
+        $redacted .= $redactedPayload . $suffix;
+        $cursor = $jsonEnd + 1 + strlen($suffix);
     }
     $redacted .= substr($log, $cursor);
     return redactTelemetryText($redacted);
@@ -174,7 +203,7 @@ function redactTelemetryIspInfo($ispinfo)
         }
 
         $decoded['rawIspInfo'] = count($kept) > 0 ? $kept : '';
-    } elseif (isset($decoded['rawIspInfo']) && !is_string($decoded['rawIspInfo'])) {
+    } elseif (array_key_exists('rawIspInfo', $decoded)) {
         $decoded['rawIspInfo'] = '';
     }
 

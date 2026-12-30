@@ -64,6 +64,13 @@ function isIpInCidr($ip, $network)
             hash_equals($ipPacked, $networkPacked);
     }
     list($networkAddress, $prefixText) = explode('/', $network, 2);
+    if (stripos($networkAddress, '::ffff:') === 0) {
+        $prefix = filter_var($prefixText, FILTER_VALIDATE_INT);
+        if ($prefix !== false && (int) $prefix >= 96) {
+            $prefixText = (string) ((int) $prefix - 96);
+            $networkAddress = preg_replace('/^::ffff:/i', '', $networkAddress);
+        }
+    }
     $networkAddress = normalizeCandidateIp($networkAddress);
     $prefix = filter_var($prefixText, FILTER_VALIDATE_INT);
     $ipPacked = @inet_pton($ip);
