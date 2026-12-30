@@ -44,6 +44,7 @@ services:
       #PASSWORD:
       #GDPR_EMAIL: "privacy@example.com"
       #HIDE_PROXY_IP: "10.0.0.1"
+      #TRUSTED_PROXIES: "10.0.0.1,2001:db8:1::/48"
       #DISABLE_IPINFO: "false"
       #IPINFO_APIKEY: "your api key"
       #DISTANCE: "km"
@@ -81,6 +82,7 @@ Here's a list of additional environment variables available in this mode:
 * __`PASSWORD`__: Password to access the stats page. If not set, stats page will not allow accesses.
 * __`GDPR_EMAIL`__: Email address displayed in the privacy policy for data deletion requests. If not set, the default placeholder text will be shown. This should be set to comply with GDPR requirements when running in production. Must be specified when telemetry is enabled. Note: the old `EMAIL` environment variable is still accepted as a fallback but is deprecated — please migrate to `GDPR_EMAIL`.
 * __`HIDE_PROXY_IP`__: A single reverse proxy IPv4 or IPv6 address to suppress from [`getIP.php`](doc.md#getipphp) responses when it is resolved as the client IP. Set this on the container serving the endpoint. Unset by default.
+* __`TRUSTED_PROXIES`__: Comma-separated trusted proxy IPs or CIDRs; unset by default. Set this on the container serving the backend to enable forwarding headers. See [`getIP.php`](doc.md#getipphp) for header precedence, proxy-chain behavior, and required proxy configuration.
 * __`DISABLE_IPINFO`__: If set to `true`, ISP info and distance will not be fetched from either [ipinfo.io](https://ipinfo.io) or the offline database. Default: value: `false`
 * __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement)
 * __`DISTANCE`__: When `DISABLE_IPINFO` is set to false, this specifies how the distance from the server is measured. Can be either `km` for kilometers, `mi` for miles, or an empty string to disable distance measurement. Requires an [ipinfo.io](https://ipinfo.io) API key. Default value: `km`
@@ -117,6 +119,7 @@ The backend web root contains the backend files and supporting data/provider fil
 Here's a list of additional environment variables available in this mode:
 
 * __`HIDE_PROXY_IP`__: See [Standalone mode](#standalone-mode).
+* __`TRUSTED_PROXIES`__: See [Standalone mode](#standalone-mode).
 * __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement). If no API key is provided, the offline database will be used instead.
 
 #### Example Backend mode

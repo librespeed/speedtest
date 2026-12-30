@@ -782,7 +782,9 @@ The response is a JSON object containing:
 
 Without `isp`, `processedString` contains the client's IP address and `rawIspInfo` is an empty string.
 
-Note: if your server is behind some proxy, firewall, VPN, etc., the client's IP address may not be detected properly. If this happens, you must analyze the traffic coming from the client to find the name of the HTTP header that contains the original IP address. `getIP.php` contains some of these headers but not all of them.
+By default, forwarding headers are ignored and the address reported by the web server (`REMOTE_ADDR`) is used. If the server is behind a reverse proxy, set `TRUSTED_PROXIES` in PHP's environment to a comma-separated list of trusted proxy IP addresses or CIDR networks, for example `10.0.0.1,2001:db8:1::/48`. `TRUSTED_PROXY_IPS` is an alias. PHP's `$_ENV` and a PHP `TRUSTED_PROXIES` constant are also supported when the environment variables are empty. Configure every proxy in the chain that should be trusted; private addresses are not trusted automatically. IPv4-mapped IPv6 addresses match IPv4 entries; mapped IPv6 CIDRs must have a prefix of at least 96.
+
+Only a matching immediate peer can supply forwarding headers. In priority order, `CF-Connecting-IPv6`, `Client-IP`, and `X-Real-IP` supply a single client address; otherwise `X-Forwarded-For` is scanned right to left until the first untrusted address. If the trusted portion of the chain contains a malformed address, or all addresses are trusted, the peer address is used. Ensure trusted proxies overwrite or remove client-supplied copies of **all** these headers; otherwise a client can spoof its address. Configure only proxies under your control, using the narrowest possible addresses. This client IP selection is also used by telemetry and the installation sanity check.
 
 To hide the reverse proxy's address when `getIP.php` resolves it as the client IP, set `HIDE_PROXY_IP` in the environment available to PHP. Use a single IPv4 or IPv6 address, for example `HIDE_PROXY_IP=10.0.0.1`. When the address matches, the endpoint skips the ISP lookup and returns `{"processedString":"","rawIspInfo":""}`. An unset, empty, or invalid value disables suppression. See [Configuring telemetry](#configuring-telemetry) for the separate telemetry IP redaction setting.
 
@@ -923,8 +925,7 @@ Make sure your server is sending the `Connection:keep-alive` header
 
 #### The server is behind a load balancer, proxy, etc. and I get the wrong IP address
 
-Edit getIP.php and replace lines 14-23 with what is more appropriate in your scenario.
-Example: `$ip = $_SERVER['HTTP_X_FORWARDED_FOR'];`
+Configure the trusted proxy addresses as described under [`getIP.php`](#getipphp), and check that PHP receives the environment setting and the proxy supplies the expected headers.
 
 #### The results sharing just generates a blank image
 
