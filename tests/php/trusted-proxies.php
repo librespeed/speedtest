@@ -28,6 +28,8 @@ $cases = [
     ['non-octet prefix rejects', '10.0.0.0/9', ['REMOTE_ADDR' => '10.128.0.1', 'HTTP_X_FORWARDED_FOR' => '198.51.100.2'], '10.128.0.1'],
     ['alternate header precedence', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_CF_CONNECTING_IPV6' => '2001:db8::2', 'HTTP_CLIENT_IP' => '198.51.100.1', 'HTTP_X_REAL_IP' => '198.51.100.2', 'HTTP_X_FORWARDED_FOR' => '198.51.100.3'], '2001:db8::2'],
     ['invalid alternate header falls through', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_CF_CONNECTING_IPV6' => '198.51.100.1', 'HTTP_CLIENT_IP' => 'invalid', 'HTTP_X_REAL_IP' => '198.51.100.2'], '198.51.100.2'],
+    ['multi-value alternate headers fall through', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_CF_CONNECTING_IPV6' => '2001:db8::1, 2001:db8::2', 'HTTP_CLIENT_IP' => '198.51.100.1, 198.51.100.2', 'HTTP_X_REAL_IP' => '198.51.100.3, 198.51.100.4', 'HTTP_X_FORWARDED_FOR' => '203.0.113.1'], '203.0.113.1'],
+    ['multi-value alternate header falls back to peer', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_REAL_IP' => '198.51.100.1, 198.51.100.2'], '10.0.0.1'],
     ['invalid peer does not trust header', '0.0.0.0/0', ['REMOTE_ADDR' => 'invalid', 'HTTP_X_FORWARDED_FOR' => '198.51.100.1'], 'invalid'],
 ];
 

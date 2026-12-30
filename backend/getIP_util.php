@@ -111,7 +111,7 @@ function getClientIp()
     foreach (['HTTP_CF_CONNECTING_IPV6', 'HTTP_CLIENT_IP', 'HTTP_X_REAL_IP'] as $header) {
         if (!empty($_SERVER[$header]) && is_string($_SERVER[$header])) {
             $flags = $header === 'HTTP_CF_CONNECTING_IPV6' ? FILTER_FLAG_IPV6 : 0;
-            $ip = normalizeProxyCandidateIp(explode(',', $_SERVER[$header])[0], $flags);
+            $ip = normalizeProxyCandidateIp($_SERVER[$header], $flags);
             if ($ip !== false) {
                 return $ip;
             }
