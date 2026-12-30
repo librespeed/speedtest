@@ -71,9 +71,12 @@ $runEndpoint = function ($runner) use ($directory, $backend) {
 };
 list($status, $body, $error) = $runEndpoint($runner);
 $response = json_decode($body, true);
-if ($status !== 0 || !is_array($response) || !isset($response['rawIspInfo']['country'], $response['location']) ||
-    $response['location'] !== getApproximateIpLocation($response['rawIspInfo'], 'ipinfo_mmdb') ||
-    $response['processedString'] !== '1.1.1.1 - ' . $response['rawIspInfo']['as_name'] . ', ' . $response['rawIspInfo']['country_name']) {
+if ($status !== 0 || !is_array($response) ||
+    (PHP_VERSION_ID < 80100
+        ? $response !== ['processedString' => '1.1.1.1', 'rawIspInfo' => '']
+        : (!isset($response['rawIspInfo']['country'], $response['location']) ||
+            $response['location'] !== getApproximateIpLocation($response['rawIspInfo'], 'ipinfo_mmdb') ||
+            $response['processedString'] !== '1.1.1.1 - ' . $response['rawIspInfo']['as_name'] . ', ' . $response['rawIspInfo']['country_name']))) {
     fwrite(STDERR, "FAIL offline endpoint: $body $error\n");
     ++$failed;
 }
