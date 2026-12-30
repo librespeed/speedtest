@@ -30,6 +30,7 @@ $clientCases = [
     ['IPv6 header fallback', ['HTTP_CF_CONNECTING_IPV6' => '192.0.2.1', 'REMOTE_ADDR' => '2001:0DB8::1'], '2001:db8::1'],
     ['invalid remote fallback', ['REMOTE_ADDR' => 'invalid'], 'invalid'],
 ];
+putenv('TRUSTED_PROXIES=198.51.100.1');
 foreach ($clientCases as [$name, $server, $expected]) {
     $_SERVER = $server;
     $actual = getClientIp();
