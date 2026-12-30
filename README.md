@@ -66,6 +66,14 @@ A .NET client library is available in the [`LibreSpeed.NET`](https://github.com/
 
 [NetPace](https://github.com/FrankRay78/NetPace) is a cross-platform speed test CLI and .NET library ([NuGet](https://www.nuget.org/packages/NetPace.Core)) that can test against your own LibreSpeed server with `netpace --provider librespeed --server-url <address>`, maintained by [FrankRay78](https://github.com/FrankRay78).
 
+## Localization
+
+The user interfaces load translations from `frontend/locales/`. English is the
+fallback; a supported browser language is selected automatically, or pass
+`?lang=sv` to select Swedish explicitly. Add a complete JSON catalog using the
+keys in `frontend/locales/en.json`; keep dynamic UI strings behind
+`LibreSpeedI18n.t()`.
+
 ## Development
 
 If you want to contribute or develop with LibreSpeed, see [DEVELOPMENT.md](DEVELOPMENT.md) for information about using npm for development tasks, linting, and formatting.
