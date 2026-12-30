@@ -790,8 +790,13 @@ function writeIpProviderJson($path, $data)
     if (!is_string($json)) {
         return false;
     }
-    $temp = $path . '.tmp-' . getmypid();
-    if (@file_put_contents($temp, $json, LOCK_EX) === false) {
+    $temp = @tempnam(dirname($path), '.librespeed-');
+    if ($temp === false) {
+        return false;
+    }
+    if (realpath(dirname($temp)) !== realpath(dirname($path)) ||
+        @file_put_contents($temp, $json, LOCK_EX) !== strlen($json)) {
+        @unlink($temp);
         return false;
     }
     if (!@rename($temp, $path)) {

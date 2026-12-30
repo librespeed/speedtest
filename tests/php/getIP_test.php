@@ -18,6 +18,34 @@ function testGetIpInfo($name, $condition)
     }
 }
 
+$cacheWritePath = tempnam(sys_get_temp_dir(), 'librespeed-cache-test-');
+$cacheVictimPath = tempnam(sys_get_temp_dir(), 'librespeed-victim-test-');
+if ($cacheWritePath === false || $cacheVictimPath === false) {
+    testGetIpInfo('create cache test files', false);
+} else {
+    file_put_contents($cacheVictimPath, 'unchanged');
+    $legacyTempPath = $cacheWritePath . '.tmp-' . getmypid();
+    $hasSymlink = @symlink($cacheVictimPath, $legacyTempPath);
+    $previousUmask = umask(0022);
+    $cacheWritten = writeIpProviderJson($cacheWritePath, ['city' => 'Secret City']);
+    umask($previousUmask);
+    clearstatcache(true, $cacheWritePath);
+    testGetIpInfo(
+        'provider cache writes are private and do not follow predictable temporary symlinks',
+        $cacheWritten && (fileperms($cacheWritePath) & 0777) === 0600
+        && (!$hasSymlink || file_get_contents($cacheVictimPath) === 'unchanged')
+    );
+    if ($hasSymlink) {
+        unlink($legacyTempPath);
+    }
+}
+if ($cacheWritePath !== false) {
+    unlink($cacheWritePath);
+}
+if ($cacheVictimPath !== false) {
+    unlink($cacheVictimPath);
+}
+
 $keyFile = dirname(__DIR__, 2) . '/backend/getIP_ipInfo_apikey.php';
 $originalKeyFile = file_exists($keyFile) ? file_get_contents($keyFile) : null;
 $providerCacheFile = IP_PROVIDER_CACHE_FILE;
