@@ -1736,18 +1736,6 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     }
     $hideProxy = $proxyIpPacked !== false && $ipPacked !== false &&
         hash_equals($proxyIpPacked, $ipPacked);
-    if (!$hideProxy && $proxyIp !== false && isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        foreach (explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']) as $forwarded) {
-            if (normalizeCandidateIp(trim($forwarded)) === $proxyIp) {
-                $hideProxy = true;
-                break;
-            }
-        }
-    }
-    if (!$hideProxy && $proxyIp !== false && isset($_SERVER['HTTP_X_REAL_IP']) &&
-        normalizeCandidateIp($_SERVER['HTTP_X_REAL_IP']) === $proxyIp) {
-        $hideProxy = true;
-    }
     if ($hideProxy) {
         echo formatResponse_simple('');
     } elseif (isset($_GET['isp'])) {

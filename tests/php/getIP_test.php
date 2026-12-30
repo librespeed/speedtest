@@ -459,9 +459,13 @@ $GLOBALS['getIP_http_get'] = function ($url) {
 $asnOnlyApiResponse = json_decode(getIspInfo_ipinfoApi('128.94.2.134'), true);
 testGetIpInfo(
     'ASN-only API org is replaced by offline ISP name',
-    is_array($asnOnlyApiResponse)
-    && isset($asnOnlyApiResponse['rawIspInfo']['as_name'])
-    && $asnOnlyApiResponse['rawIspInfo']['org'] !== 'AS8075'
+    !class_exists('MaxMind\Db\Reader')
+        || !file_exists(OFFLINE_IPINFO_DB_FILE)
+        || (
+            is_array($asnOnlyApiResponse)
+            && isset($asnOnlyApiResponse['rawIspInfo']['as_name'])
+            && $asnOnlyApiResponse['rawIspInfo']['org'] !== 'AS8075'
+        )
 );
 
 $GLOBALS['getIP_http_get'] = function ($url) {
