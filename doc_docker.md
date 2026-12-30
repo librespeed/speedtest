@@ -118,8 +118,8 @@ The backend web root contains the backend files and supporting data/provider fil
 
 Here's a list of additional environment variables available in this mode:
 
-* __`HIDE_PROXY_IP`__: See [Standalone mode](#standalone-mode).
 * __`TRUSTED_PROXIES`__: See [Standalone mode](#standalone-mode).
+* __`HIDE_PROXY_IP`__: See [Standalone mode](#standalone-mode).
 * __`IPINFO_APIKEY`__: API key for [ipinfo.io](https://ipinfo.io). Optional, but required if you want to use the full [ipinfo.io](https://ipinfo.io) APIs (required for distance measurement). If no API key is provided, the offline database will be used instead.
 
 #### Example Backend mode
