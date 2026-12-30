@@ -94,11 +94,13 @@ $local = PHP_VERSION_ID >= 80100
     : $simple;
 $primaryData = ['org' => 'AS15169 Primary ISP', 'country' => 'US'];
 $primary = ['processedString' => '8.8.8.8 - Primary ISP, US', 'rawIspInfo' => $primaryData];
+$offlineLocation = ['country' => 'United States', 'countryName' => 'United States', 'approximate' => true, 'source' => 'ipinfo_mmdb'];
+// The optional location PR adds these fields to IPinfo responses, not ipwho.is responses.
 $optionalLocations = [
-    'default does not disclose IP' => ['country' => 'United States', 'countryName' => 'United States', 'approximate' => true, 'source' => 'ipinfo_mmdb'],
+    'default does not disclose IP' => $offlineLocation,
     'primary wins' => ['country' => 'US', 'countryCode' => 'US', 'approximate' => true, 'source' => 'ipinfo'],
-    'offline after provider failure' => ['country' => 'United States', 'countryName' => 'United States', 'approximate' => true, 'source' => 'ipinfo_mmdb'],
-    'disabled skips fallback' => ['country' => 'United States', 'countryName' => 'United States', 'approximate' => true, 'source' => 'ipinfo_mmdb'],
+    'offline after provider failure' => $offlineLocation,
+    'disabled skips fallback' => $offlineLocation,
 ];
 $cases = [
     ['default does not disclose IP', ['responses' => ['ipwhois' => $valid], 'offline' => $offline], $local, ['ipinfo']],
