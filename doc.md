@@ -786,6 +786,8 @@ GET parameters:
 * `isp`: if set, fetches ISP info from ipinfo.io and any enabled fallback
 * `distance`: if set, calculates distance from server. You can specify `km` or `mi` for the format.
 
+When enabled, the ipwho.is fallback also supplies `rawIspInfo`.
+
 The response is a JSON object containing:
 
 * `processedString`: string that can be displayed to the user
