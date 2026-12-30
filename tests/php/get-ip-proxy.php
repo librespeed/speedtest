@@ -17,6 +17,8 @@ $cases = [
     ['mapped IPv4 proxy', '10.0.0.1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_REAL_IP' => '::ffff:10.0.0.1'], false, ''],
     ['equivalent IPv6 proxy', 'fd00::1', ['REMOTE_ADDR' => 'FD00:0:0:0:0:0:0:1'], false, ''],
     ['other IPv6 client', 'fd00::1', ['REMOTE_ADDR' => 'fd00::2'], false, 'fd00::2'],
+    ['canonical IPv6 client', null, ['REMOTE_ADDR' => 'FD00:0:0:0:0:0:0:2'], false, 'fd00::2'],
+    ['canonical forwarded IPv6 client', null, ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_FORWARDED_FOR' => '2001:4860:0:0:0:0:0:2'], false, '2001:4860::2'],
     ['Cloudflare IPv6 proxy', 'fd00::1', ['REMOTE_ADDR' => '10.0.0.2', 'HTTP_CF_CONNECTING_IPV6' => 'fd00::1'], false, ''],
     ['invalid configuration', 'true', ['REMOTE_ADDR' => '10.0.0.1'], false, '10.0.0.1'],
     ['invalid address list', '10.0.0.1,10.0.0.2', ['REMOTE_ADDR' => '10.0.0.1'], false, '10.0.0.1'],

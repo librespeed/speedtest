@@ -1,24 +1,28 @@
 <?php
 
 /**
- * Validate an IP address, converting IPv4-mapped IPv6 addresses to IPv4.
+ * Normalize and validate an IP address candidate from a request header.
  *
- * @return string|false
+ * Trims whitespace, takes the first comma-separated token (for XFF-like
+ * headers that may contain a chain of addresses), and validates the result
+ * with filter_var().
+ *
+ * @param string $raw       Raw header value.
+ * @param int    $extraFlags Additional FILTER_FLAG_* flags (e.g. FILTER_FLAG_IPV6).
+ *
+ * @return string|false The validated IP string, or false on failure.
  */
 function normalizeCandidateIp($raw, $extraFlags = 0)
 {
-    if (!is_string($raw)) {
-        return false;
-    }
     $ip = trim($raw);
-    if (filter_var($ip, FILTER_VALIDATE_IP, $extraFlags) === false) {
+    // For XFF-like values, take the first address before a comma.
+    if (($pos = strpos($ip, ',')) !== false) {
+        $ip = trim(substr($ip, 0, $pos));
+    }
+    if ($ip === '') {
         return false;
     }
-    $packed = inet_pton($ip);
-    if (strlen($packed) === 16 && substr($packed, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
-        return inet_ntop(substr($packed, 12));
-    }
-    return $ip;
+    return filter_var($ip, FILTER_VALIDATE_IP, $extraFlags);
 }
 
 /**
@@ -26,7 +30,7 @@ function normalizeCandidateIp($raw, $extraFlags = 0)
  */
 function isIpInCidr($ip, $network)
 {
-    $ip = normalizeCandidateIp($ip);
+    $ip = normalizeProxyCandidateIp($ip);
     $parts = explode('/', trim($network));
     if ($ip === false || count($parts) > 2 ||
         filter_var($parts[0], FILTER_VALIDATE_IP) === false) {
@@ -95,7 +99,7 @@ function isTrustedProxyIp($ip, $networks)
  */
 function getClientIp()
 {
-    $remote = normalizeCandidateIp($_SERVER['REMOTE_ADDR'] ?? '');
+    $remote = normalizeProxyCandidateIp($_SERVER['REMOTE_ADDR'] ?? '');
     if ($remote === false) {
         return $_SERVER['REMOTE_ADDR'] ?? '';
     }
@@ -107,7 +111,7 @@ function getClientIp()
     foreach (['HTTP_CF_CONNECTING_IPV6', 'HTTP_CLIENT_IP', 'HTTP_X_REAL_IP'] as $header) {
         if (!empty($_SERVER[$header]) && is_string($_SERVER[$header])) {
             $flags = $header === 'HTTP_CF_CONNECTING_IPV6' ? FILTER_FLAG_IPV6 : 0;
-            $ip = normalizeCandidateIp(explode(',', $_SERVER[$header])[0], $flags);
+            $ip = normalizeProxyCandidateIp(explode(',', $_SERVER[$header])[0], $flags);
             if ($ip !== false) {
                 return $ip;
             }
@@ -116,14 +120,36 @@ function getClientIp()
     $forwarded = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
     if (is_string($forwarded) && $forwarded !== '') {
         foreach (array_reverse(explode(',', $forwarded)) as $token) {
-            $ip = normalizeCandidateIp($token);
+            $ip = normalizeProxyCandidateIp($token);
             if ($ip === false) {
                 return $remote;
             }
+
             if (!isTrustedProxyIp($ip, $networks)) {
                 return $ip;
             }
         }
     }
     return $remote;
+}
+
+/**
+ * Validate a single proxy hop, converting IPv4-mapped IPv6 to IPv4.
+ *
+ * @return string|false
+ */
+function normalizeProxyCandidateIp($raw, $extraFlags = 0)
+{
+    if (!is_string($raw)) {
+        return false;
+    }
+    $ip = trim($raw);
+    if (filter_var($ip, FILTER_VALIDATE_IP, $extraFlags) === false) {
+        return false;
+    }
+    $packed = inet_pton($ip);
+    if (strlen($packed) === 16 && substr($packed, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+        return inet_ntop(substr($packed, 12));
+    }
+    return inet_ntop($packed);
 }
