@@ -786,12 +786,10 @@ GET parameters:
 * `isp`: if set, fetches ISP info from ipinfo.io and any enabled fallback
 * `distance`: if set, calculates distance from server. You can specify `km` or `mi` for the format.
 
-When enabled, the ipwho.is fallback also supplies `rawIspInfo`.
-
 The response is a JSON object containing:
 
 * `processedString`: string that can be displayed to the user
-* `rawIspInfo`: data about the client from ipinfo.io or the offline database, or an empty string when unavailable
+* `rawIspInfo`: data from ipinfo.io, the offline database, or the enabled ipwho.is fallback, or an empty string when unavailable. The ipwho.is object contains `org` (ISP name), `source` (`ipwhois`), and optionally `country` (two-letter country code).
 
 Without `isp`, `processedString` contains the client's IP address and `rawIspInfo` is an empty string.
 
