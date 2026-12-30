@@ -55,6 +55,10 @@ $unsafeLogs = [
     "1731234567901: IP: {\"rawIspInfo\":{}}\n,\"city\":\"Secret City\"",
     '1731234567901: IP: [{"city":"A"},{"city":"Secret City","latitude":39.7684}], took 42ms',
     "1731234567901: IP: {\n\"rawIspInfo\":{\"org\":\"Example\"},\n\"city\":\"Secret City\"",
+    "1731234567901: IP: {\"rawIspInfo\":{}}, took 1ms\n"
+        . "{\"location\":{\"city\":\"Secret City\",\"latitude\":39.7684}}, took 2ms\n",
+    "1731234567901: IP: {\"rawIspInfo\":{}}, took 1ms\n"
+        . "1731234567902: {\"location\":{\"city\":\"Secret City\",\"latitude\":39.7684}}, took 2ms\n",
 ];
 
 foreach ($unsafeLogs as $index => $log) {
@@ -65,13 +69,16 @@ foreach ($unsafeLogs as $index => $log) {
     }
 }
 
-$normalLog = "1731234567901: IP: {\"processedString\":\"203.0.113.1\",\"rawIspInfo\":"
+$normalLog = "1731234567900: Test started\n"
+    . "1731234567901: IP: {\"processedString\":\"203.0.113.1\",\"rawIspInfo\":"
     . "{\"org\":\"Example Networks\",\"city\":\"Secret City\"}}, took 42ms\n"
     . "1731234567902: Download test started\n";
 $redacted = redactTelemetryLog($normalLog);
 if (strpos($redacted, 'Secret City') !== false ||
     strpos($redacted, 'Example Networks') === false ||
-    strpos($redacted, ", took 42ms\n1731234567902: Download test started") === false) {
+    strpos($redacted, "1731234567900: Test started\n") !== 0 ||
+    substr($redacted, -11) !== ', took 42ms' ||
+    strpos($redacted, 'Download test started') !== false) {
     fwrite(STDERR, "Valid telemetry was not redacted or preserved correctly\n");
     exit(1);
 }
@@ -83,7 +90,7 @@ if (strpos($redacted, 'Secret City') !== false ||
     strpos($redacted, '39.7684') !== false ||
     strpos($redacted, '203.0.113.1') !== false ||
     strpos($redacted, 'Example Networks') === false ||
-    strpos($redacted, "1731234567902: Download test started") === false) {
+    strpos($redacted, 'Download test started') !== false) {
     fwrite(STDERR, "Multiline telemetry was not redacted or preserved correctly\n");
     exit(1);
 }
@@ -102,6 +109,10 @@ if (strpos($redacted, 'Secret City') !== false ||
 
 if (redactTelemetryLog(['location' => 'Secret City']) !== '') {
     fwrite(STDERR, "Non-string log did not fail closed\n");
+    exit(1);
+}
+if (redactTelemetryLog("1731234567902: Download test started\n") !== "1731234567902: Download test started\n") {
+    fwrite(STDERR, "A log without an IP entry was not preserved\n");
     exit(1);
 }
 echo "Telemetry redaction tests passed\n";

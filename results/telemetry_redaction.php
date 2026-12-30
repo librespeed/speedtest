@@ -122,7 +122,9 @@ function redactTelemetryLog($log)
         }
 
         $redacted .= $redactedPayload . $suffix;
-        $cursor = $jsonEnd + 1 + strlen($suffix);
+        // The apparent suffix may be part of the untrusted response.
+        $cursor = $length;
+        break;
     }
     if ($matched === false) {
         return '';
