@@ -24,6 +24,38 @@ const testState = {
   telemetryEnabled: false,
 };
 
+function ipMetadataLines(data) {
+  const lines = [];
+  const info = data.rawIspInfo;
+  if (info && typeof info === "object" && !Array.isArray(info)) {
+    const names = [info.org, info.asn && info.asn.name, info.as_name,
+      info.autonomous_system_organization, info.organization, info.isp,
+      info.network_name, info.organization_name];
+    for (const name of names) {
+      if (typeof name !== "string") continue;
+      const isp = name.trim().replace(/^AS\d+\s*/i, "").trim();
+      if (isp) {
+        lines.push("ISP: " + isp);
+        break;
+      }
+    }
+  }
+  const location = data.location;
+  if (location && typeof location === "object" && !Array.isArray(location)) {
+    const place = [location.city, location.region, location.country]
+      .filter((part) => typeof part === "string" && part.trim())
+      .map((part) => part.trim());
+    if (place.length) lines.push("Approximate IP-derived location: " + place.join(", "));
+    const lat = typeof location.latitude === "number" ? location.latitude : location.lat;
+    const lon = typeof location.longitude === "number" ? location.longitude : location.lon;
+    if (Number.isFinite(lat) && lat >= -90 && lat <= 90 &&
+        Number.isFinite(lon) && lon >= -180 && lon <= 180) {
+      lines.push("Lat/Long: " + lat + ", " + lon);
+    }
+  }
+  return lines;
+}
+
 // Bootstrap the application when the DOM is ready
 window.addEventListener("DOMContentLoaded", async () => {
   createSpeedtest();
@@ -445,6 +477,8 @@ function startRenderingLoop() {
       jitter.textContent = numberToText(testState.testData.jitterStatus);
 
       // Set user's IP and provider
+      const previousMetadata = privacyWarning.querySelector(".ip-metadata");
+      if (previousMetadata) previousMetadata.remove();
       if (testState.testData.clientIp) {
         // Clear previous content
         privacyWarning.innerHTML = '';
@@ -457,6 +491,13 @@ function startRenderingLoop() {
         privacyWarning.appendChild(connectedThrough);
         privacyWarning.appendChild(document.createElement('br'));
         privacyWarning.appendChild(ipAddress);
+        const metadata = document.createElement("span");
+        metadata.className = "ip-metadata";
+        ipMetadataLines(testState.testData).forEach((line) => {
+          metadata.appendChild(document.createElement("br"));
+          metadata.appendChild(document.createTextNode(line));
+        });
+        privacyWarning.appendChild(metadata);
   
         privacyWarning.classList.remove("hidden");
       }

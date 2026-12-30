@@ -160,11 +160,43 @@
 
 		//UI CODE
 		var uiData = null;
+		// Kept inline so the classic page remains usable as a standalone UI.
+		function ipMetadataLines(data) {
+			var lines = [], info = data.rawIspInfo;
+			if (info && typeof info === "object" && !Array.isArray(info)) {
+				var names = [info.org, info.asn && info.asn.name, info.as_name,
+					info.autonomous_system_organization, info.organization, info.isp,
+					info.network_name, info.organization_name];
+				for (var i = 0; i < names.length; i++) {
+					if (typeof names[i] !== "string") continue;
+					var isp = names[i].trim().replace(/^AS\d+\s*/i, "").trim();
+					if (isp) {
+						lines.push("ISP: " + isp);
+						break;
+					}
+				}
+			}
+			var location = data.location;
+			if (location && typeof location === "object" && !Array.isArray(location)) {
+				var parts = [location.city, location.region, location.country], place = [];
+				for (var j = 0; j < parts.length; j++) {
+					if (typeof parts[j] === "string" && parts[j].trim()) place.push(parts[j].trim());
+				}
+				if (place.length) lines.push("Approximate IP-derived location: " + place.join(", "));
+				var lat = typeof location.latitude === "number" ? location.latitude : location.lat;
+				var lon = typeof location.longitude === "number" ? location.longitude : location.lon;
+				if (typeof lat === "number" && isFinite(lat) && lat >= -90 && lat <= 90 &&
+					typeof lon === "number" && isFinite(lon) && lon >= -180 && lon <= 180) {
+					lines.push("Lat/Long: " + lat + ", " + lon);
+				}
+			}
+			return lines;
+		}
 		function startStop() {
 			if (s.getState() == 3) {
 				//speed test is running, abort
+				s.onupdate = null;
 				s.abort();
-				data = null;
 				I("startStopBtn").className = "";
 				I("startStopBtn").setAttribute("aria-label", "Start");
 				I("server").disabled = false;
@@ -206,6 +238,12 @@
 			if (uiData == null) return;
 			var status = uiData.testState;
 			I("ip").textContent = uiData.clientIp;
+			var metadata = I("ipMetadata");
+			metadata.textContent = "";
+			if (uiData.clientIp) ipMetadataLines(uiData).forEach(function (line) {
+				metadata.appendChild(document.createElement("br"));
+				metadata.appendChild(document.createTextNode(line));
+			});
 			I("dlText").textContent = (status == 1 && uiData.dlStatus == 0) ? "..." : format(uiData.dlStatus);
 			drawMeter(I("dlMeter"), mbpsToAmount(Number(uiData.dlStatus * (status == 1 ? oscillate() : 1))), meterBk, dlColor, Number(uiData.dlProgress), progColor);
 			I("ulText").textContent = (status == 3 && uiData.ulStatus == 0) ? "..." : format(uiData.ulStatus);
@@ -225,6 +263,7 @@
 		frame(); //start frame loop
 		//function to (re)initialize UI
 		function initUI() {
+			uiData = null;
 			drawMeter(I("dlMeter"), 0, meterBk, dlColor, 0);
 			drawMeter(I("ulMeter"), 0, meterBk, ulColor, 0);
 			I("dlText").textContent = "";
@@ -232,6 +271,7 @@
 			I("pingText").textContent = "";
 			I("jitText").textContent = "";
 			I("ip").textContent = "";
+			I("ipMetadata").textContent = "";
 		}
 	</script>
 	<style type="text/css">
@@ -560,6 +600,7 @@
 			</div>
 			<div id="ipArea">
 				<span id="ip"></span>
+				<span id="ipMetadata"></span>
 			</div>
 			<div id="shareArea" style="display:none">
 				<h3>Share results</h3>
