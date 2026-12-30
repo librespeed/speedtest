@@ -361,76 +361,62 @@ function mergeApproximateLocations($apiLocation, $offlineLocation)
     if (!is_array($offlineLocation)) {
         return $apiLocation;
     }
-
+    $apiCity = normalizeIpInfoText($apiLocation['city'] ?? null);
+    $offlineCity = normalizeIpInfoText($offlineLocation['city'] ?? null);
+    $apiRegion = normalizeIpInfoText($apiLocation['region'] ?? null);
+    $offlineRegion = normalizeIpInfoText($offlineLocation['region'] ?? null);
+    $apiCoords = normalizeIpInfoCoordinates($apiLocation);
+    $offlineCoords = normalizeIpInfoCoordinates($offlineLocation);
+    $cityConflict = is_string($apiCity) && is_string($offlineCity) && strcasecmp($apiCity, $offlineCity) !== 0;
+    $regionConflict = is_string($apiRegion) && is_string($offlineRegion) && strcasecmp($apiRegion, $offlineRegion) !== 0;
+    $coordinateConflict = is_array($apiCoords) && is_array($offlineCoords) &&
+        (abs($apiCoords[0] - $offlineCoords[0]) > 0.01 || abs($apiCoords[1] - $offlineCoords[1]) > 0.01);
+    $merged = $apiLocation;
     $offlineSource = $offlineLocation['source'] ?? '';
-    $apiHasPlace = array_key_exists('city', $apiLocation) ||
-        array_key_exists('region', $apiLocation) ||
-        array_key_exists('latitude', $apiLocation) ||
-        array_key_exists('longitude', $apiLocation);
-    $offlineHasPlace = array_key_exists('city', $offlineLocation) ||
-        array_key_exists('region', $offlineLocation) ||
-        array_key_exists('latitude', $offlineLocation) ||
-        array_key_exists('longitude', $offlineLocation);
-    $countryOnlyFallback = !$offlineHasPlace && in_array(
-        $offlineSource,
-        ['ipinfo_country_mmdb', 'maxmind_country_mmdb', 'ipinfo_mmdb'],
-        true
-    );
-    if ($apiHasPlace && $countryOnlyFallback) {
+    if (is_string($offlineSource) &&
+        in_array($offlineSource, ['ipinfo_city_mmdb', 'maxmind_mmdb'], true) &&
+        !is_string($apiCity) && !is_string($apiRegion) && !is_array($apiCoords)) {
+        $merged = $offlineLocation;
+        $merged['approximate'] = true;
+        return $merged;
+    }
+    if (!is_string($apiCity) && !is_string($apiRegion) && !is_array($apiCoords) &&
+        in_array($offlineSource, ['ipinfo_country_mmdb', 'maxmind_country_mmdb'], true)) {
+        $merged = $offlineLocation;
         foreach (['country', 'countryCode'] as $key) {
-            if (!array_key_exists($key, $apiLocation) && array_key_exists($key, $offlineLocation)) {
-                $apiLocation[$key] = $offlineLocation[$key];
+            if (!array_key_exists($key, $merged) && array_key_exists($key, $apiLocation)) {
+                $merged[$key] = $apiLocation[$key];
             }
         }
-        $apiLocation['approximate'] = true;
-        if (!isset($apiLocation['source'])) {
-            $apiLocation['source'] = $apiLocation['source'] ?? 'ipinfo_api';
-        }
-        return $apiLocation;
+        $merged['approximate'] = true;
+        return $merged;
     }
-
-    $preferOfflinePlace = in_array(
-        $offlineSource,
-        [
-            'ipinfo_city_mmdb',
-            'ipinfo_country_mmdb',
-            'maxmind_mmdb',
-            'maxmind_country_mmdb',
-        ],
-        true
-    );
-
-    $merged = $apiLocation;
-    foreach (['city', 'region', 'latitude', 'longitude', 'lat', 'lon'] as $key) {
-        if ($preferOfflinePlace && array_key_exists($key, $offlineLocation)) {
-            $merged[$key] = $offlineLocation[$key];
-        } elseif (!array_key_exists($key, $merged) && array_key_exists($key, $offlineLocation)) {
-            $merged[$key] = $offlineLocation[$key];
-        }
-    }
-
-    if ($preferOfflinePlace) {
-        foreach (['country', 'countryCode'] as $key) {
-            if (array_key_exists($key, $offlineLocation)) {
-                $merged[$key] = $offlineLocation[$key];
+    if ($cityConflict || $regionConflict || $coordinateConflict) {
+        $apiSource = $apiLocation['source'] ?? '';
+        if ($apiSource === 'ipinfo_api') {
+            $merged = $offlineLocation;
+            foreach (['country', 'countryCode'] as $key) {
+                if (!array_key_exists($key, $merged) && array_key_exists($key, $apiLocation)) {
+                    $merged[$key] = $apiLocation[$key];
+                }
+            }
+        } else {
+            foreach (['country', 'countryCode'] as $key) {
+                if (!array_key_exists($key, $merged) && array_key_exists($key, $offlineLocation)) {
+                    $merged[$key] = $offlineLocation[$key];
+                }
             }
         }
     } else {
-        foreach (['country', 'countryCode'] as $key) {
+        foreach (['city', 'region', 'latitude', 'longitude', 'lat', 'lon',
+                  'country', 'countryCode', 'countryName', 'postal', 'timezone'] as $key) {
             if (!array_key_exists($key, $merged) && array_key_exists($key, $offlineLocation)) {
                 $merged[$key] = $offlineLocation[$key];
             }
         }
     }
-
     $merged['approximate'] = true;
-    if (!$apiHasPlace && $offlineHasPlace) {
-        $merged['source'] = $offlineSource;
-    } else {
-        $merged['source'] = $preferOfflinePlace
-            ? $offlineSource
-            : ($apiLocation['source'] ?? $offlineSource);
-    }
+    $merged['source'] = $apiLocation['source'] ?? ($offlineLocation['source'] ?? 'provider');
     return $merged;
 }
 
@@ -1403,7 +1389,7 @@ function mergeProviderLocationOnly($retainedResponse, $providerResponse)
         ? $providerResponse['location']
         : null;
     $response = [
-        'processedString' => $retainedResponse['processedString'] ?? '',
+        'processedString' => $providerResponse['processedString'] ?? ($retainedResponse['processedString'] ?? ''),
         'rawIspInfo' => array_replace_recursive($retainedRaw, $providerRaw),
     ];
     $location = mergeApproximateLocations($providerLocation, $retainedLocation);
@@ -1486,8 +1472,9 @@ function getIspInfoProviderFallback($ip)
         is_array(normalizeIpInfoCoordinates($local['location'])) &&
         $localIsp !== null;
     if ($localComplete) {
+        $local = finalizeIpInfoFallbackDistance($local);
         setPositiveProviderCache($ip, $local);
-        return $localJson;
+        return json_encode($local);
     }
 
     $registry = loadIpProviderRegistry();
@@ -1548,6 +1535,12 @@ function getIspInfoProviderFallback($ip)
         break;
     }
 
+    if (is_array($providerResponse) && is_array($locationOnlyProviderResponse)) {
+        $providerResponse = mergeProviderLocationOnly(
+            $locationOnlyProviderResponse,
+            $providerResponse
+        );
+    }
     if (!is_array($providerResponse) && is_array($locationOnlyProviderResponse)) {
         $providerResponse = $locationOnlyProviderResponse;
     }
@@ -1741,8 +1734,21 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         substr($ipPacked, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
         $ipPacked = substr($ipPacked, 12);
     }
-    if ($proxyIpPacked !== false && $ipPacked !== false &&
-        hash_equals($proxyIpPacked, $ipPacked)) {
+    $hideProxy = $proxyIpPacked !== false && $ipPacked !== false &&
+        hash_equals($proxyIpPacked, $ipPacked);
+    if (!$hideProxy && $proxyIp !== false && isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        foreach (explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']) as $forwarded) {
+            if (normalizeCandidateIp(trim($forwarded)) === $proxyIp) {
+                $hideProxy = true;
+                break;
+            }
+        }
+    }
+    if (!$hideProxy && $proxyIp !== false && isset($_SERVER['HTTP_X_REAL_IP']) &&
+        normalizeCandidateIp($_SERVER['HTTP_X_REAL_IP']) === $proxyIp) {
+        $hideProxy = true;
+    }
+    if ($hideProxy) {
         echo formatResponse_simple('');
     } elseif (isset($_GET['isp'])) {
         if (isIpInfoDisabled()) {

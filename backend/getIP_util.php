@@ -177,6 +177,30 @@ function isTrustedProxyIp($ip)
     return false;
 }
 
+function getForwardedClientIp($value, $trustedNetworks)
+{
+    if (!is_string($value) || trim($value) === '') {
+        return false;
+    }
+    foreach (array_reverse(explode(',', $value)) as $token) {
+        $candidate = normalizeCandidateIp($token);
+        if ($candidate === false) {
+            continue;
+        }
+        $trusted = false;
+        foreach ($trustedNetworks as $network) {
+            if (isIpInCidr($candidate, $network)) {
+                $trusted = true;
+                break;
+            }
+        }
+        if (!$trusted) {
+            return $candidate;
+        }
+    }
+    return false;
+}
+
 /**
  * @return string
  */
@@ -195,19 +219,25 @@ function getClientIp()
         return preg_replace('/^::ffff:/', '', $remote);
     }
 
-    if (!empty($_SERVER['HTTP_CF_CONNECTING_IPV6'])) {
+    $trustedNetworks = getTrustedProxyNetworks();
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IPV6']) && count($trustedNetworks) > 0) {
         $ip = normalizeCandidateIp($_SERVER['HTTP_CF_CONNECTING_IPV6'], FILTER_FLAG_IPV6);
         if ($ip !== false) {
             return preg_replace('/^::ffff:/', '', $ip);
         }
     }
-    // Other forwarding / proxy headers — accept any valid IP.
-    foreach (['HTTP_CLIENT_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR'] as $header) {
+    foreach (['HTTP_CLIENT_IP', 'HTTP_X_REAL_IP'] as $header) {
         if (!empty($_SERVER[$header])) {
             $ip = normalizeCandidateIp($_SERVER[$header]);
             if ($ip !== false) {
                 return preg_replace('/^::ffff:/', '', $ip);
             }
+        }
+    }
+    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $ip = getForwardedClientIp($_SERVER['HTTP_X_FORWARDED_FOR'], $trustedNetworks);
+        if ($ip !== false) {
+            return preg_replace('/^::ffff:/', '', $ip);
         }
     }
     // Fallback: REMOTE_ADDR is set by the web server and is always a single IP.

@@ -1,10 +1,145 @@
 <?php
 
+function redactTelemetryText($text)
+{
+    if (!is_string($text)) {
+        return $text;
+    }
+    $ipv4Regex = '/(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/';
+    $ipv6Regex = '/(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))/';
+    $hostnameRegex = '/"hostname":"([^\\\\"]|\\\\")*"/';
+
+    $text = preg_replace($ipv4Regex, '0.0.0.0', $text);
+    $text = preg_replace($ipv6Regex, '0.0.0.0', $text);
+    $text = preg_replace($hostnameRegex, '"hostname":"REDACTED"', $text);
+    return is_string($text) ? $text : '';
+}
+
+function getSafeTelemetryIspInfoPayload()
+{
+    return '{"processedString":"0.0.0.0","rawIspInfo":""}';
+}
+
+function findTelemetryLogJsonEnd($log, $start)
+{
+    $length = strlen($log);
+    $depth = 0;
+    $arrayDepth = 0;
+    $inString = false;
+    $escaped = false;
+    for ($position = $start; $position < $length; $position++) {
+        $character = $log[$position];
+        if ($inString) {
+            if ($escaped) {
+                $escaped = false;
+            } elseif ($character === '\\') {
+                $escaped = true;
+            } elseif ($character === '"') {
+                $inString = false;
+            }
+            continue;
+        }
+        if ($character === '"') {
+            $inString = true;
+        } elseif ($character === '[') {
+            $arrayDepth++;
+        } elseif ($character === '{') {
+            $depth++;
+        } elseif ($character === ']' && $arrayDepth > 0) {
+            $arrayDepth--;
+            if ($arrayDepth === 0 && $depth === 0) {
+                return $position;
+            }
+        } elseif ($character === '}' && $depth > 0) {
+            $depth--;
+            if ($depth === 0) {
+                return $position;
+            }
+        }
+    }
+    return null;
+}
+
+function getTelemetryLogEntrySuffix($log, $offset)
+{
+    if (preg_match('/\A(,\s*took\s*[0-9]+ms[^\r\n]*)/', substr($log, $offset), $matches) === 1) {
+        return $matches[1];
+    }
+    return null;
+}
+
+function redactTelemetryLog($log)
+{
+    if (!is_string($log)) {
+        return $log;
+    }
+
+    $safePayload = getSafeTelemetryIspInfoPayload();
+    $redacted = '';
+    $cursor = 0;
+    $length = strlen($log);
+    while (
+        preg_match(
+            '/^[^\r\n]*?[0-9]+:\s*IP:\s*/m',
+            $log,
+            $match,
+            PREG_OFFSET_CAPTURE,
+            $cursor
+        ) === 1
+    ) {
+        $entryStart = $match[0][1];
+        $jsonStart = $entryStart + strlen($match[0][0]);
+        $redacted .= substr($log, $cursor, $jsonStart - $cursor);
+
+        $jsonEnd = findTelemetryLogJsonEnd($log, $jsonStart);
+        if ($jsonEnd === null) {
+            $remaining = substr($log, $jsonStart);
+            $lineEnd = strpos($remaining, "\n");
+            $lineEnd = $lineEnd === false ? $length : $jsonStart + $lineEnd;
+            $restOfLine = substr($log, $jsonStart, $lineEnd - $jsonStart);
+            $suffix = null;
+            if (preg_match('/,\s*took\s*[0-9]+ms[^\r\n]*$/', $restOfLine, $suffixMatch) === 1) {
+                $suffix = $suffixMatch[0];
+            }
+            $redacted .= $safePayload . ($suffix !== null ? $suffix : '');
+            $cursor = $lineEnd < $length ? $lineEnd + 1 : $length;
+            if ($cursor < $length) {
+                continue;
+            }
+            break;
+        }
+
+        $payload = substr($log, $jsonStart, $jsonEnd - $jsonStart + 1);
+        $decoded = json_decode($payload, true);
+        $redactedPayload = is_array($decoded)
+            ? redactTelemetryIspInfo($payload)
+            : $safePayload;
+        if (!is_string($redactedPayload)) {
+            $redactedPayload = $safePayload;
+        }
+        $suffix = getTelemetryLogEntrySuffix($log, $jsonEnd + 1);
+        if ($suffix === null) {
+            $redacted .= $redactedPayload;
+            $cursor = $jsonEnd + 1;
+            continue;
+        }
+
+        $redacted .= $redactedPayload . $suffix;
+        $cursor = $jsonEnd + 1 + strlen($suffix);
+    }
+    $redacted .= substr($log, $cursor);
+    return redactTelemetryText($redacted);
+}
+
 function redactTelemetryIspInfo($ispinfo)
 {
     $decoded = json_decode($ispinfo, true);
     if (!is_array($decoded)) {
-        return $ispinfo;
+        return getSafeTelemetryIspInfoPayload();
+    }
+    if (!array_key_exists('processedString', $decoded) &&
+        !array_key_exists('rawIspInfo', $decoded)) {
+        return getSafeTelemetryIspInfoPayload();
     }
 
     foreach (
@@ -13,6 +148,7 @@ function redactTelemetryIspInfo($ispinfo)
             'city',
             'region',
             'country',
+            'countryName',
             'countryCode',
             'country_name',
             'country_code',
@@ -67,7 +203,7 @@ function redactTelemetryIspInfo($ispinfo)
         }
 
         $decoded['rawIspInfo'] = count($kept) > 0 ? $kept : '';
-    } elseif (isset($decoded['rawIspInfo']) && !is_string($decoded['rawIspInfo'])) {
+    } elseif (array_key_exists('rawIspInfo', $decoded)) {
         $decoded['rawIspInfo'] = '';
     }
 
@@ -87,10 +223,16 @@ function redactTelemetryIspInfo($ispinfo)
             $ispName = trim($raw['asn']['name']);
         }
     }
-    $decoded['processedString'] = '0.0.0.0';
+    $redactedRaw = is_array($decoded['rawIspInfo'] ?? null)
+        ? $decoded['rawIspInfo']
+        : '';
+    $processedString = '0.0.0.0';
     if ($ispName !== '') {
-        $decoded['processedString'] .= ' - ' . $ispName;
+        $processedString .= ' - ' . $ispName;
     }
 
-    return json_encode($decoded, JSON_UNESCAPED_SLASHES);
+    return json_encode([
+        'processedString' => $processedString,
+        'rawIspInfo' => $redactedRaw,
+    ], JSON_UNESCAPED_SLASHES);
 }
