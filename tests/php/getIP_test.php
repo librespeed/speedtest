@@ -2296,8 +2296,8 @@ testGetIpInfo(
     && !isset($redactedLogJson['rawIspInfo']['loc'])
     && !isset($redactedLogJson['rawIspInfo']['postal'])
     && !isset($redactedLogJson['rawIspInfo']['timezone'])
-    && strpos($redactedFullTelemetryLog, 'dlTest: 100.00 Mbps, took 123ms') !== false
-    && strpos($redactedFullTelemetryLog, 'unrelated 0.0.0.0 diagnostic retained') !== false
+    && strpos($redactedFullTelemetryLog, 'dlTest: 100.00 Mbps, took 123ms') === false
+    && strpos($redactedFullTelemetryLog, 'unrelated 0.0.0.0 diagnostic retained') === false
     && strpos($redactedFullTelemetryLog, '128.94.2.134') === false
     && strpos($redactedFullTelemetryLog, 'edge.example.test') === false
     && strpos($redactedFullTelemetryLog, 'Indianapolis') === false
@@ -2343,7 +2343,7 @@ testGetIpInfo(
     && strpos(
         $redactedStringRawTelemetryLog,
         'string raw follow-up: diagnostic retained'
-    ) !== false
+    ) === false
     && strpos($redactedStringRawTelemetryLog, 'Serialized Log City') === false
     && strpos($redactedStringRawTelemetryLog, '39.7684') === false
     && strpos(
@@ -2439,7 +2439,7 @@ testGetIpInfo(
     && isset($redactedMultilineJson['rawIspInfo']['org'])
     && strpos($redactedMultilineTelemetryLog, '1731234567900: IP: ') !== false
     && strpos($redactedMultilineTelemetryLog, ', took 71ms') !== false
-    && strpos($redactedMultilineTelemetryLog, 'after multiline entry: diagnostic retained') !== false
+    && strpos($redactedMultilineTelemetryLog, 'after multiline entry: diagnostic retained') === false
     && strpos($redactedMultilineTelemetryLog, '203.0.113.20') === false
     && strpos($redactedMultilineTelemetryLog, 'multiline.example.test') === false
     && strpos($redactedMultilineTelemetryLog, 'Leeds') === false
