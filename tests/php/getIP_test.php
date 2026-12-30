@@ -1,5 +1,10 @@
 <?php
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 require_once dirname(__DIR__, 2) . '/backend/getIP.php';
 require_once dirname(__DIR__, 2) . '/results/telemetry_redaction.php';
 
