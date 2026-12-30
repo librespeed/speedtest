@@ -786,6 +786,10 @@ Note: if your server is behind some proxy, firewall, VPN, etc., the client's IP 
 
 To hide the reverse proxy's address when `getIP.php` resolves it as the client IP, set `HIDE_PROXY_IP` in the environment available to PHP. Use a single IPv4 or IPv6 address, for example `HIDE_PROXY_IP=10.0.0.1`. When the address matches, the endpoint skips the ISP lookup and returns `{"processedString":"","rawIspInfo":""}`. An unset, empty, or invalid value disables suppression. See [Configuring telemetry](#configuring-telemetry) for the separate telemetry IP redaction setting.
 
+The optional `location` response field is present only when the selected ISP lookup provides valid IP-derived location data. It may contain `city`, `region`, `country`, `countryName`, `countryCode`, and paired `latitude`/`longitude` (also `lat`/`lon`, rounded to three decimal places), plus `approximate: true` and `source` (`ipinfo` or `ipinfo_mmdb`). Fields may be absent; the offline database currently supplies country only.
+
+Location is an estimate based on the resolved IP, not a device location; it can be inaccurate or identify a proxy or VPN. It is returned to the requester and is not controlled by telemetry redaction. The existing `rawIspInfo` can also contain location data. Full or debug telemetry logs include the entire IP response, and existing telemetry redaction does not reliably remove location data; avoid those logging levels when this is a concern. Structured telemetry redaction ([#918](https://github.com/librespeed/speedtest/pull/918)) is a prerequisite for safely redacting this metadata from telemetry. Worker status exposure is separate ([#919](https://github.com/librespeed/speedtest/pull/919)).
+
 #### CORS headers
 
 All these files will send the following CORS headers if the GET parameter `cors=true` is passed to them:

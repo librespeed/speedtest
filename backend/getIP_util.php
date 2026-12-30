@@ -53,3 +53,71 @@ function getClientIp()
     }
     return $_SERVER['REMOTE_ADDR'] ?? '';
 }
+
+/**
+ * Extract approximate location from the existing ipinfo API or offline record.
+ */
+function getApproximateIpLocation($data, $source)
+{
+    $location = [];
+    foreach (['city', 'region'] as $key) {
+        $value = $data[$key] ?? null;
+        if (is_string($value) && trim($value) !== '' && preg_match('//u', $value) === 1 && !preg_match('/[\x00-\x1f\x7f]/', $value)) {
+            $location[$key] = trim($value);
+        }
+    }
+    $code = $data['country'] ?? null;
+    if (is_string($code) && preg_match('/^[a-zA-Z]{2}$/D', trim($code)) === 1) {
+        $code = strtoupper(trim($code));
+    } else {
+        $code = null;
+    }
+    $name = $data['country_name'] ?? null;
+    if (!is_string($name) || trim($name) === '' || preg_match('//u', $name) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $name)) {
+        $name = null;
+    } else {
+        $name = trim($name);
+    }
+    if ($name !== null || $code !== null) {
+        $location['country'] = $name ?? $code;
+    }
+    if ($name !== null) {
+        $location['countryName'] = $name;
+    }
+    if ($code !== null) {
+        $location['countryCode'] = $code;
+    }
+    $loc = $data['loc'] ?? null;
+    if (is_string($loc) && substr_count($loc, ',') === 1) {
+        list($latitude, $longitude) = array_map('trim', explode(',', $loc, 2));
+        if (is_numeric($latitude) && is_numeric($longitude)) {
+            $latitude = (float) $latitude;
+            $longitude = (float) $longitude;
+            if (is_finite($latitude) && is_finite($longitude) && $latitude >= -90 && $latitude <= 90 && $longitude >= -180 && $longitude <= 180) {
+                $location['latitude'] = round($latitude, 3);
+                $location['longitude'] = round($longitude, 3);
+                $location['lat'] = $location['latitude'];
+                $location['lon'] = $location['longitude'];
+            }
+        }
+    }
+    if (!$location) {
+        return null;
+    }
+    $location['approximate'] = true;
+    $location['source'] = $source;
+    return $location;
+}
+
+function encodeIpInfoResponse($processedString, $data, $source)
+{
+    $response = [
+        'processedString' => $processedString,
+        'rawIspInfo' => $data ?: '',
+    ];
+    $location = getApproximateIpLocation($data, $source);
+    if ($location !== null) {
+        $response['location'] = $location;
+    }
+    return json_encode($response);
+}
