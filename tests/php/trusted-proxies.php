@@ -68,5 +68,11 @@ if (getClientIp() !== '198.51.100.2') {
     fwrite(STDERR, "FAIL PHP environment alias fallback\n");
     ++$failed;
 }
-printf("%d passed, %d failed\n", count($cases) + 4 - $failed, $failed);
+unset($_ENV['TRUSTED_PROXIES'], $_ENV['TRUSTED_PROXY_IPS']);
+define('TRUSTED_PROXIES', '10.0.0.1');
+if (getClientIp() !== '10.0.0.1') {
+    fwrite(STDERR, "FAIL PHP constant must not configure proxy trust\n");
+    ++$failed;
+}
+printf("%d passed, %d failed\n", count($cases) + 5 - $failed, $failed);
 exit($failed === 0 ? 0 : 1);

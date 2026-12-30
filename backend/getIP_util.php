@@ -77,9 +77,6 @@ function getTrustedProxyNetworks()
             $value = $_ENV['TRUSTED_PROXY_IPS'];
         }
     }
-    if ((!is_string($value) || trim($value) === '') && defined('TRUSTED_PROXIES')) {
-        $value = constant('TRUSTED_PROXIES');
-    }
     return is_string($value) && trim($value) !== '' ? array_map('trim', explode(',', $value)) : [];
 }
 
