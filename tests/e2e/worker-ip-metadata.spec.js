@@ -61,7 +61,7 @@ test("handles responses without location or structured metadata in fresh workers
   expect(await status(page)).toMatchObject({ rawIspInfo: "", location: null });
 });
 
-test("clears status on abort without changing the existing telemetry payload", async ({ page }) => {
+test("clears status on abort without changing ISP telemetry data", async ({ page }) => {
   const rawIspInfo = { org: "Example Networks" };
   let releaseTelemetry;
   const telemetryReleased = new Promise((resolve) => { releaseTelemetry = resolve; });
@@ -78,6 +78,7 @@ test("clears status on abort without changing the existing telemetry payload", a
   await page.evaluate(() => window.worker.postMessage("abort"));
   const request = await telemetry;
   expect(request.postData()).toContain(JSON.stringify(rawIspInfo));
+  expect(request.postData()).toContain("librespeed-ip-log-v1");
   expect(await status(page)).toMatchObject({ abortPending: true, clientIp: "", rawIspInfo: "", location: null });
   releaseTelemetry();
   await expect.poll(async () => (await status(page)).testState).toBe(5);

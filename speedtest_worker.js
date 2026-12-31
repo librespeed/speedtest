@@ -25,6 +25,15 @@ function tlog(s) {
 		log += Date.now() + ": " + s + "\n";
 	}
 }
+function createTelemetryIpLogNonce() {
+	if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function" ||
+		typeof Uint8Array === "undefined") return null;
+	const bytes = new Uint8Array(16);
+	crypto.getRandomValues(bytes);
+	let nonce = "";
+	for (let i = 0; i < bytes.length; i++) nonce += ("0" + bytes[i].toString(16)).slice(-2);
+	return nonce;
+}
 function tverb(s) {
 	if (settings.telemetry_level >= 3) {
 		log += Date.now() + ": " + s + "\n";
@@ -310,7 +319,17 @@ function getIp(done) {
 	xhr = new XMLHttpRequest();
 	xhr.onload = function() {
 		if (testState === 5 || abortPending) return;
-		tlog("IP: " + xhr.responseText + ", took " + (new Date().getTime() - startT) + "ms");
+		const frameNonce = createTelemetryIpLogNonce();
+		let loggedResponse = xhr.responseText;
+		if (frameNonce !== null) {
+			tlog("IP frame nonce: " + frameNonce);
+			loggedResponse = JSON.stringify({
+				format: "librespeed-ip-log-v1",
+				nonce: frameNonce,
+				response: xhr.responseText
+			});
+		}
+		tlog("IP: " + loggedResponse + ", took " + (new Date().getTime() - startT) + "ms");
 		try {
 			const data = JSON.parse(xhr.responseText);
 			clientIp = data.processedString;
