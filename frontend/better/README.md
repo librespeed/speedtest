@@ -5,7 +5,7 @@ test, with the same features and a different look. The other pages are not chang
 
 - `styling/`: the color tokens (`tokens.css`), the layout (`better.css`), high contrast and the icons
 - `javascript/`: the page scripts (`index.js`, `stability.js`) and the modules they use
-- `locales/`: the translations (en, pt, es, sv, de, zh)
+- `locales/`: the translations (en, pt, es, sv, de, zh, zh-hant)
 - `icons/` (see its README) and `vendor/` (uPlot, MIT), served from here so nothing leaves the server
 
 ## Options
@@ -16,7 +16,7 @@ test, with the same features and a different look. The other pages are not chang
 | Brand color (12 colors)        | `?brand=blue` (see `theme.js`) |
 | Icon set (see `icons/README.md`) | `?icons=lucide`           |
 | Weight of the icons            | `?weight=bold`              |
-| Language                       | `?lang=en\|pt\|es\|sv\|de\|zh`  |
+| Language                       | `?lang=en\|pt\|es\|sv\|de\|zh\|zh-hant`  |
 
 Without `?lang=`, the language is the first supported one of the browser. The history of the tests is kept in the
 browser only.

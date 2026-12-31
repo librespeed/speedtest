@@ -5,7 +5,7 @@ const { baseUrls } = require("./helpers/env");
 
 const staticRepositoryUrl = "http://127.0.0.1:18184";
 const pageUrl = `${staticRepositoryUrl}/index-modern.html`;
-const languages = ["en", "sv", "pt", "es", "de", "zh"];
+const languages = ["en", "sv", "pt", "es", "de", "zh", "zh-hant"];
 const root = path.resolve(__dirname, "../..");
 
 const singleServerList = [
@@ -43,7 +43,8 @@ test.describe("Localization of the modern page", () => {
         "Português",
         "Español",
         "Deutsch",
-        "简体中文"
+        "简体中文",
+        "繁體中文"
       ]);
     });
 
@@ -254,12 +255,12 @@ test.describe("Localization of the modern page", () => {
   test.describe("Traditional Chinese browser", () => {
     test.use({ locale: "zh-TW" });
 
-    test("falls back to English instead of showing Simplified Chinese", async ({ page }) => {
+    test("loads the Traditional Chinese catalog for a regional browser locale", async ({ page }) => {
       await openPage(page);
-      await expect(page.locator("main > h1")).toHaveText("Free and Open Source Speedtest.");
-      await expect(page.locator("html")).toHaveAttribute("lang", "en");
-      await expect(page.locator("[data-language-select]")).toHaveValue("en");
-      await expect(page.locator("#start-button")).toHaveText("Let's start");
+      await expect(page.locator("main > h1")).toHaveText("免費開源測速。");
+      await expect(page.locator("html")).toHaveAttribute("lang", "zh-hant");
+      await expect(page.locator("[data-language-select]")).toHaveValue("zh-hant");
+      await expect(page.locator("#start-button")).toHaveText("開始測試");
     });
   });
 

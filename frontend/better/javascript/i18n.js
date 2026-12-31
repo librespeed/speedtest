@@ -24,7 +24,8 @@
     { id: "es", name: "Español" },
     { id: "sv", name: "Svenska" },
     { id: "de", name: "Deutsch" },
-    { id: "zh", name: "简体中文" }
+    { id: "zh", name: "简体中文" },
+    { id: "zh-hant", name: "繁體中文" }
   ];
   const STORAGE_KEY = "librespeed-better-language";
   const script = document.currentScript;
@@ -39,8 +40,11 @@
   function normalize(value) {
     const tag = String(value || "").toLowerCase();
     if (tag === "zh" || tag.startsWith("zh-")) {
-      // The zh catalog is Simplified Chinese; do not serve it to Traditional Chinese locales.
-      return /^zh(?:-hans)?(?:-(?:cn|sg))?$/.test(tag) ? "zh" : "";
+      // zh is Simplified Chinese and zh-hant is Traditional Chinese.
+      if (tag.includes("hant")) return "zh-hant";
+      if (tag.includes("hans")) return "zh";
+      if (/^zh-(tw|hk|mo)(-|$)/.test(tag)) return "zh-hant";
+      return "zh";
     }
     return tag.split("-")[0];
   }
