@@ -57,10 +57,17 @@ npm run validate
 
 ### Testing
 
-Currently, there are no automated tests configured:
+The npm test script is a placeholder:
 
 ```bash
 npm run test
+```
+
+For PHP IP normalization and proxy behavior, run:
+
+```bash
+php tests/php/ip-normalization.php
+php tests/php/get-ip-proxy.php
 ```
 
 ### Docker
