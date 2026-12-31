@@ -74,7 +74,8 @@ for (const { name, path, start } of pages) {
     test("the language is chosen with the URL", async ({ page }) => {
       for (const [language, label] of [
         ["pt", "Iniciar"],
-        ["de", "Start"]
+        ["de", "Start"],
+        ["zh", "开始"]
       ]) {
         await open(page, path, `?lang=${language}`);
         await expect(page.locator("html")).toHaveAttribute("lang", language);

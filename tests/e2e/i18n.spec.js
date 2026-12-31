@@ -5,7 +5,7 @@ const { baseUrls } = require("./helpers/env");
 
 const staticRepositoryUrl = "http://127.0.0.1:18184";
 const pageUrl = `${staticRepositoryUrl}/index-modern.html`;
-const languages = ["en", "sv", "pt", "es", "de"];
+const languages = ["en", "sv", "pt", "es", "de", "zh"];
 const root = path.resolve(__dirname, "../..");
 
 const singleServerList = [
@@ -42,7 +42,8 @@ test.describe("Localization of the modern page", () => {
         "Svenska",
         "Português",
         "Español",
-        "Deutsch"
+        "Deutsch",
+        "简体中文"
       ]);
     });
 
@@ -238,6 +239,18 @@ test.describe("Localization of the modern page", () => {
     });
   });
 
+  test.describe("Chinese browser", () => {
+    test.use({ locale: "zh-CN" });
+
+    test("loads the Chinese catalog for a regional browser locale", async ({ page }) => {
+      await openPage(page);
+      await expect(page.locator("main > h1")).toHaveText("免费开源测速。");
+      await expect(page.locator("html")).toHaveAttribute("lang", "zh");
+      await expect(page.locator("[data-language-select]")).toHaveValue("zh");
+      await expect(page.locator("#start-button")).toHaveText("开始测试");
+    });
+  });
+
   test.describe("Browser in a language without a catalog", () => {
     test.use({ locale: "ja-JP" });
 
@@ -281,6 +294,15 @@ test.describe("Localization of the modern page", () => {
     expect(used.length).toBeGreaterThan(40);
     for (const key of used) {
       expect(english, key).toContain(key);
+    }
+  });
+
+  test("every better catalog has the keys of the English one", () => {
+    const catalog = id => JSON.parse(fs.readFileSync(path.join(root, `frontend/better/locales/${id}.json`), "utf8"));
+    const english = Object.keys(catalog("en")).sort();
+
+    for (const id of languages) {
+      expect(Object.keys(catalog(id)).sort(), `better/${id}.json`).toEqual(english);
     }
   });
 });

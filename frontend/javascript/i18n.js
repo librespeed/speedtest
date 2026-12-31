@@ -18,7 +18,8 @@
     { id: "sv", name: "Svenska" },
     { id: "pt", name: "Português" },
     { id: "es", name: "Español" },
-    { id: "de", name: "Deutsch" }
+    { id: "de", name: "Deutsch" },
+    { id: "zh", name: "简体中文" }
   ];
   const STORAGE_KEY = "librespeed-language";
   // How long the page stays hidden while the first catalog loads; a late catalog is still applied

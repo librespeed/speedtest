@@ -23,7 +23,8 @@
     { id: "pt", name: "Português" },
     { id: "es", name: "Español" },
     { id: "sv", name: "Svenska" },
-    { id: "de", name: "Deutsch" }
+    { id: "de", name: "Deutsch" },
+    { id: "zh", name: "简体中文" }
   ];
   const STORAGE_KEY = "librespeed-better-language";
   const script = document.currentScript;
