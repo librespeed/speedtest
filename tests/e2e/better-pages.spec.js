@@ -74,12 +74,24 @@ for (const { name, path, start } of pages) {
     test("the language is chosen with the URL", async ({ page }) => {
       for (const [language, label] of [
         ["pt", "Iniciar"],
-        ["de", "Start"]
+        ["de", "Start"],
+        ["zh", "开始"],
+        ["zh-hant", "開始"]
       ]) {
         await open(page, path, `?lang=${language}`);
         await expect(page.locator("html")).toHaveAttribute("lang", language);
         await expect(page.locator(start)).toHaveText(label);
       }
+    });
+
+    test.describe("Traditional Chinese browser", () => {
+      test.use({ locale: "zh-TW" });
+
+      test("loads the Traditional Chinese catalog for a regional browser locale", async ({ page }) => {
+        await open(page, path);
+        await expect(page.locator("html")).toHaveAttribute("lang", "zh-hant");
+        await expect(page.locator(start)).toHaveText("開始");
+      });
     });
 
     test("the history shows the saved results", async ({ page }) => {

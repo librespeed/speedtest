@@ -18,7 +18,9 @@
     { id: "sv", name: "Svenska" },
     { id: "pt", name: "Português" },
     { id: "es", name: "Español" },
-    { id: "de", name: "Deutsch" }
+    { id: "de", name: "Deutsch" },
+    { id: "zh", name: "简体中文" },
+    { id: "zh-hant", name: "繁體中文" }
   ];
   const STORAGE_KEY = "librespeed-language";
   // How long the page stays hidden while the first catalog loads; a late catalog is still applied
@@ -32,10 +34,17 @@
   const originals = new WeakMap();
 
   const supported = id => LANGUAGES.some(item => item.id === id);
-  const normalize = value =>
-    String(value || "")
-      .toLowerCase()
-      .split("-")[0];
+  const normalize = value => {
+    const tag = String(value || "").toLowerCase();
+    if (tag === "zh" || tag.startsWith("zh-")) {
+      // zh is Simplified Chinese and zh-hant is Traditional Chinese.
+      if (tag.includes("hant")) return "zh-hant";
+      if (tag.includes("hans")) return "zh";
+      if (/^zh-(tw|hk|mo)(-|$)/.test(tag)) return "zh-hant";
+      return "zh";
+    }
+    return tag.split("-")[0];
+  };
 
   function initialLanguage() {
     try {
