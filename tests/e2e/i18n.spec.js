@@ -251,6 +251,18 @@ test.describe("Localization of the modern page", () => {
     });
   });
 
+  test.describe("Traditional Chinese browser", () => {
+    test.use({ locale: "zh-TW" });
+
+    test("falls back to English instead of showing Simplified Chinese", async ({ page }) => {
+      await openPage(page);
+      await expect(page.locator("main > h1")).toHaveText("Free and Open Source Speedtest.");
+      await expect(page.locator("html")).toHaveAttribute("lang", "en");
+      await expect(page.locator("[data-language-select]")).toHaveValue("en");
+      await expect(page.locator("#start-button")).toHaveText("Let's start");
+    });
+  });
+
   test.describe("Browser in a language without a catalog", () => {
     test.use({ locale: "ja-JP" });
 

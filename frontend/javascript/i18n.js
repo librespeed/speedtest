@@ -33,10 +33,14 @@
   const originals = new WeakMap();
 
   const supported = id => LANGUAGES.some(item => item.id === id);
-  const normalize = value =>
-    String(value || "")
-      .toLowerCase()
-      .split("-")[0];
+  const normalize = value => {
+    const tag = String(value || "").toLowerCase();
+    if (tag === "zh" || tag.startsWith("zh-")) {
+      // The zh catalog is Simplified Chinese; do not serve it to Traditional Chinese locales.
+      return /^zh(?:-hans)?(?:-(?:cn|sg))?$/.test(tag) ? "zh" : "";
+    }
+    return tag.split("-")[0];
+  };
 
   function initialLanguage() {
     try {

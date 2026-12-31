@@ -83,6 +83,16 @@ for (const { name, path, start } of pages) {
       }
     });
 
+    test.describe("Traditional Chinese browser", () => {
+      test.use({ locale: "zh-TW" });
+
+      test("falls back to English instead of showing Simplified Chinese", async ({ page }) => {
+        await open(page, path);
+        await expect(page.locator("html")).toHaveAttribute("lang", "en");
+        await expect(page.locator(start)).toHaveText("Start");
+      });
+    });
+
     test("the history shows the saved results", async ({ page }) => {
       const key = name === "stability" ? "librespeed-better-stability-history" : "librespeed-better-history";
       const entry =

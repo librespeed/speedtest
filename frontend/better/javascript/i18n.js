@@ -37,9 +37,12 @@
   }
 
   function normalize(value) {
-    return String(value || "")
-      .toLowerCase()
-      .split("-")[0];
+    const tag = String(value || "").toLowerCase();
+    if (tag === "zh" || tag.startsWith("zh-")) {
+      // The zh catalog is Simplified Chinese; do not serve it to Traditional Chinese locales.
+      return /^zh(?:-hans)?(?:-(?:cn|sg))?$/.test(tag) ? "zh" : "";
+    }
+    return tag.split("-")[0];
   }
 
   function savedLanguage() {
