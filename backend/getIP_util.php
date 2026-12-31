@@ -60,9 +60,9 @@ function getClientIp()
         }
     }
     // Fallback: REMOTE_ADDR is set by the web server and is always a single IP.
-    $ip = normalizeCandidateIp($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip = normalizeCandidateIp(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '');
     if ($ip !== false) {
         return preg_replace('/^::ffff:/', '', $ip);
     }
-    return $_SERVER['REMOTE_ADDR'] ?? '';
+    return isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
 }
