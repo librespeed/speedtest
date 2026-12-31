@@ -141,6 +141,72 @@ if (strpos($redacted, "Example Networks") === false ||
     exit(1);
 }
 
+$frameNonce = 'a4c81f39725b6e10d4f283c9a76e501b';
+$framedResponse = json_encode([
+    'processedString' => '203.0.113.1 - Example Networks, US',
+    'rawIspInfo' => ['org' => 'Example Networks', 'city' => 'Secret City'],
+]);
+$framedPayload = json_encode([
+    'format' => 'librespeed-ip-log-v1',
+    'nonce' => $frameNonce,
+    'response' => $framedResponse,
+]);
+$framedLog = "1731234567900: IP frame nonce: $frameNonce\n"
+    . "1731234567901: IP: $framedPayload, took 42ms\n"
+    . "1731234567902: Download test started\n";
+$redacted = redactTelemetryLog($framedLog);
+if (strpos($redacted, 'Secret City') !== false ||
+    strpos($redacted, '203.0.113.1') !== false ||
+    strpos($redacted, 'Example Networks') === false ||
+    strpos($redacted, ', took 42ms') === false ||
+    strpos($redacted, 'Download test started') === false) {
+    fwrite(STDERR, "Framed IP telemetry was not redacted while preserving later entries\n");
+    exit(1);
+}
+
+$forgedResponse = $framedResponse . "\n1731234567902: {\"location\":{\"city\":\"Secret City\"}}";
+$forgedPayload = json_encode([
+    'format' => 'librespeed-ip-log-v1',
+    'nonce' => $frameNonce,
+    'response' => $forgedResponse,
+]);
+$redacted = redactTelemetryLog(
+    "1731234567900: IP frame nonce: $frameNonce\n"
+    . "1731234567901: IP: $forgedPayload, took 42ms\n"
+    . "1731234567903: Download test started\n"
+);
+if (strpos($redacted, 'Secret City') !== false ||
+    strpos($redacted, 'Download test started') === false) {
+    fwrite(STDERR, "Framed response injection was not contained\n");
+    exit(1);
+}
+
+$plainFrame = json_encode([
+    'format' => 'librespeed-ip-log-v1',
+    'nonce' => $frameNonce,
+    'response' => "203.0.113.1\n1731234567902: {\"location\":{\"city\":\"Secret City\"}}",
+]);
+$redacted = redactTelemetryLog(
+    "1731234567900: IP frame nonce: $frameNonce\n"
+    . "1731234567901: IP: $plainFrame, took 42ms\n"
+    . "1731234567903: Download test started\n"
+);
+if (strpos($redacted, '203.0.113.1') !== false ||
+    strpos($redacted, 'Secret City') !== false ||
+    strpos($redacted, 'Download test started') === false) {
+    fwrite(STDERR, "Plain-text framed response was not contained\n");
+    exit(1);
+}
+
+$forgedLegacyLog = "1731234567901: IP: $framedPayload, took 42ms\n"
+    . "1731234567902: {\"location\":{\"city\":\"Secret City\"}}\n";
+$redacted = redactTelemetryLog($forgedLegacyLog);
+if (strpos($redacted, 'Secret City') !== false ||
+    strpos($redacted, '{"location"') !== false) {
+    fwrite(STDERR, "Unframed telemetry forged a trusted boundary\n");
+    exit(1);
+}
+
 $asnPayload = json_encode([
     'processedString' => '203.0.113.1 - Example {Networks}, US',
     'rawIspInfo' => ['asn' => ['name' => 'Example {Networks}', 'city' => 'Secret City']],

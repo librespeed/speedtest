@@ -77,6 +77,14 @@ function redactTelemetryLog($log)
         return '';
     }
 
+    $frameNonce = null;
+    if (preg_match('/^[^\r\n]*?[0-9]+:\s*IP:\s*/m', $log, $firstIp, PREG_OFFSET_CAPTURE) === 1) {
+        $prefix = substr($log, 0, $firstIp[0][1]);
+        if (preg_match('/^[^\r\n]*?[0-9]+:\s*IP frame nonce:\s*([a-f0-9]{32})[ \t]*$/m', $prefix, $nonceMatch) === 1) {
+            $frameNonce = $nonceMatch[1];
+        }
+    }
+
     $safePayload = getSafeTelemetryIspInfoPayload();
     $redacted = '';
     $cursor = 0;
@@ -108,9 +116,24 @@ function redactTelemetryLog($log)
             $cursor = $length;
             break;
         }
-        $redactedPayload = is_array($decoded) && $payload[0] === '{'
-            ? redactTelemetryIspInfo($payload)
-            : $safePayload;
+        $framed = is_array($decoded) &&
+            ($decoded['format'] ?? null) === 'librespeed-ip-log-v1' &&
+            $frameNonce !== null &&
+            ($decoded['nonce'] ?? null) === $frameNonce &&
+            isset($decoded['response']) &&
+            is_string($decoded['response']);
+        if ($framed) {
+            $redactedResponse = redactTelemetryIspInfo($decoded['response']);
+            $redactedPayload = json_encode([
+                'format' => 'librespeed-ip-log-v1',
+                'nonce' => $frameNonce,
+                'response' => $redactedResponse,
+            ], JSON_UNESCAPED_SLASHES);
+        } else {
+            $redactedPayload = is_array($decoded) && $payload[0] === '{'
+                ? redactTelemetryIspInfo($payload)
+                : $safePayload;
+        }
         if (!is_string($redactedPayload)) {
             $redactedPayload = $safePayload;
         }
@@ -122,7 +145,11 @@ function redactTelemetryLog($log)
         }
 
         $redacted .= $redactedPayload . $suffix;
-        // The apparent suffix may be part of the untrusted response.
+        if ($framed) {
+            $cursor = $jsonEnd + 1 + strlen($suffix);
+            continue;
+        }
+        // Legacy log entries have no trustworthy boundary after the response.
         $cursor = $length;
         break;
     }
