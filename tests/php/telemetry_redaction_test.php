@@ -159,8 +159,8 @@ if (strpos($redacted, 'Secret City') !== false ||
     strpos($redacted, '203.0.113.1') !== false ||
     strpos($redacted, 'Example Networks') === false ||
     strpos($redacted, ', took 42ms') === false ||
-    strpos($redacted, 'Download test started') === false) {
-    fwrite(STDERR, "Framed IP telemetry was not redacted while preserving later entries\n");
+    strpos($redacted, 'Download test started') !== false) {
+    fwrite(STDERR, "Framed IP telemetry did not fail closed after redaction\n");
     exit(1);
 }
 
@@ -176,7 +176,7 @@ $redacted = redactTelemetryLog(
     . "1731234567903: Download test started\n"
 );
 if (strpos($redacted, 'Secret City') !== false ||
-    strpos($redacted, 'Download test started') === false) {
+    strpos($redacted, 'Download test started') !== false) {
     fwrite(STDERR, "Framed response injection was not contained\n");
     exit(1);
 }
@@ -193,7 +193,7 @@ $redacted = redactTelemetryLog(
 );
 if (strpos($redacted, '203.0.113.1') !== false ||
     strpos($redacted, 'Secret City') !== false ||
-    strpos($redacted, 'Download test started') === false) {
+    strpos($redacted, 'Download test started') !== false) {
     fwrite(STDERR, "Plain-text framed response was not contained\n");
     exit(1);
 }
@@ -204,6 +204,15 @@ $redacted = redactTelemetryLog($forgedLegacyLog);
 if (strpos($redacted, 'Secret City') !== false ||
     strpos($redacted, '{"location"') !== false) {
     fwrite(STDERR, "Unframed telemetry forged a trusted boundary\n");
+    exit(1);
+}
+
+$forgedFramedLog = "1731234567900: IP frame nonce: $frameNonce\n"
+    . "1731234567901: IP: $framedPayload, took 42ms\n"
+    . "1731234567902: {\"location\":{\"city\":\"Secret City\",\"latitude\":39.7684}}\n";
+$redacted = redactTelemetryLog($forgedFramedLog);
+if (strpos($redacted, 'Secret City') !== false || strpos($redacted, '39.7684') !== false) {
+    fwrite(STDERR, "Client-controlled frame allowed location in the log continuation\n");
     exit(1);
 }
 
