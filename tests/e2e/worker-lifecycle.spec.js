@@ -46,6 +46,19 @@ test.describe("Speedtest worker lifecycle", () => {
     await installSpeedtest(page);
   });
 
+  test("passes IP metadata through to onupdate", async ({ page }) => {
+    const metadata = { rawIspInfo: { org: "Example" }, location: { city: "Example" } };
+    const result = await page.evaluate((metadata) => {
+      const speedtest = new Speedtest();
+      let update;
+      speedtest.onupdate = (data) => { update = data; };
+      speedtest.start();
+      window.__workers[0].emit({ testState: 3, ...metadata });
+      return update;
+    }, metadata);
+    expect(result).toMatchObject(metadata);
+  });
+
   test("terminates a worker after normal completion", async ({ page }) => {
     const result = await page.evaluate((data) => {
       const speedtest = new Speedtest();
