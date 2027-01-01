@@ -324,6 +324,7 @@ function getIp(done) {
 		done();
 	};
 	xhr.onerror = function() {
+		if (testState === 5 || abortPending) return;
 		tlog("getIp failed, took " + (new Date().getTime() - startT) + "ms");
 		done();
 	};

@@ -117,3 +117,49 @@ test("ignores an IP response that arrives after abort", async ({ page }) => {
   expect(await status(page)).toMatchObject({ testState: 5, clientIp: "", rawIspInfo: "", location: null });
   expect(await page.evaluate(() => window.workerErrors)).toEqual([]);
 });
+
+test("continues after an IP network error when not aborted", async ({ page }) => {
+  await page.route("**/backend/getIP.php?*", (route) => route.abort());
+  await startWorker(page, { test_order: "I" });
+  await expect.poll(async () => (await status(page)).testState).toBe(4);
+});
+
+test("ignores an IP network error while abort telemetry is pending", async ({ page }) => {
+  let releaseIp;
+  let receivedIp;
+  let releaseTelemetry;
+  const ipReceived = new Promise((resolve) => { receivedIp = resolve; });
+  const ipReleased = new Promise((resolve) => { releaseIp = resolve; });
+  const telemetryReleased = new Promise((resolve) => { releaseTelemetry = resolve; });
+  let downloads = 0;
+  let telemetryRequests = 0;
+  await page.route("**/backend/getIP.php?*", async (route) => {
+    receivedIp();
+    await ipReleased;
+    await route.abort();
+  });
+  await page.route("**/backend/garbage.php?*", async (route) => {
+    downloads++;
+    await route.abort();
+  });
+  await page.route("**/results/telemetry.php?*", async (route) => {
+    telemetryRequests++;
+    await telemetryReleased;
+    await route.fulfill({ body: "id 1" });
+  });
+  await startWorker(page, { test_order: "ID", telemetry_level: "full" });
+  await ipReceived;
+  const telemetry = page.waitForRequest("**/results/telemetry.php?*");
+  await page.evaluate(() => window.worker.postMessage("abort"));
+  await telemetry;
+  expect(await status(page)).toMatchObject({ abortPending: true });
+  const failedIp = page.waitForEvent("requestfailed", (request) => request.url().includes("/backend/getIP.php?"));
+  releaseIp();
+  await failedIp;
+  await page.waitForTimeout(200);
+  expect(await status(page)).toMatchObject({ abortPending: true, testState: 0 });
+  expect(downloads).toBe(0);
+  expect(telemetryRequests).toBe(1);
+  releaseTelemetry();
+  await expect.poll(async () => (await status(page)).testState).toBe(5);
+});
