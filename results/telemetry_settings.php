@@ -6,7 +6,7 @@ $db_type = 'sqlite';
 $stats_password = 'PASSWORD';
 // If set to true, test IDs will be obfuscated to prevent users from guessing URLs of other tests
 $enable_id_obfuscation = false;
-// If set to true, IP addresses will be redacted from IP and ISP info fields, as well as the log
+// If set to true, redact IP addresses and ISP location data from ISP info and the log
 $redact_ip_addresses = false;
 
 // Sqlite3 settings

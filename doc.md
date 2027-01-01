@@ -147,7 +147,7 @@ To enable ID obfuscation, edit `results/telemetry_settings.php` and set `$enable
 
 __Important:__ ID obfuscation currently only works on 64-bit PHP!
 
-While you're editing `results/telemetry_settings.php`, you might want to set `$redact_ip_addresses` to `true`, this way, all IP addresses will be removed from the telemetry for better privacy. This is disabled by default.
+While you're editing `results/telemetry_settings.php`, you might want to set `$redact_ip_addresses` to `true`. This replaces the client IP, removes structured location fields from ISP information and IP log entries, and attempts to redact IP address and hostname patterns. It retains selected ISP fields, whose contents may themselves include location information. The log after the first IP entry is discarded because client-supplied frames cannot establish a trusted boundary. This is disabled by default and does not sanitize custom telemetry extra data, user agents, or arbitrary log text.
 
 ##### Seeing the results
 
