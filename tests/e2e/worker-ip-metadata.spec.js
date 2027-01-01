@@ -62,11 +62,12 @@ test("handles responses without location or structured metadata in fresh workers
 });
 
 test("clears status on abort without changing ISP telemetry data", async ({ page }) => {
-  const rawIspInfo = { org: "Example Networks" };
+  const rawIspInfo = { org: "Example Networks", hostname: "subscriber.example.net" };
+  const ipResponse = { processedString: "192.0.2.4", rawIspInfo, location: { city: "Example" } };
   let releaseTelemetry;
   const telemetryReleased = new Promise((resolve) => { releaseTelemetry = resolve; });
   await page.route("**/backend/getIP.php?*", (route) =>
-    route.fulfill({ json: { processedString: "192.0.2.4", rawIspInfo, location: { city: "Example" } } })
+    route.fulfill({ json: ipResponse })
   );
   await page.route("**/results/telemetry.php?*", async (route) => {
     await telemetryReleased;
@@ -78,7 +79,7 @@ test("clears status on abort without changing ISP telemetry data", async ({ page
   await page.evaluate(() => window.worker.postMessage("abort"));
   const request = await telemetry;
   expect(request.postData()).toContain(JSON.stringify(rawIspInfo));
-  expect(request.postData()).toContain("librespeed-ip-log-v1");
+  expect(request.postData()).toContain("IP: " + JSON.stringify(ipResponse));
   expect(await status(page)).toMatchObject({ abortPending: true, clientIp: "", rawIspInfo: "", location: null });
   releaseTelemetry();
   await expect.poll(async () => (await status(page)).testState).toBe(5);
